@@ -1,0 +1,76 @@
+# Model artifacts — `gbdt-v1` JSON contract
+
+Trained LightGBM models are exported to dependency-free JSON so the static web
+bundle (`docs/`) can run inference in the visitor's browser with no WASM, no
+ONNX, and byte-exact parity with the Python trainer (Gate G4).
+
+## Files
+
+| file | purpose |
+|---|---|
+| `models/<name>.json` | the shipped gbdt-v1 model (loaded by `docs/js/model.js`) |
+| `models/<name>.lgb.txt` | exact serialized LightGBM booster the JSON was derived from; **parity reference only**, never loaded by the web bundle |
+| `models/manifest.json` | sha256 + size of every file, training timestamp UTC, CV metrics summary (copied from `out/*_metrics.json`), parity row source |
+
+## Format `gbdt-v1` (frozen 2026-12-21)
+
+```json
+{
+  "format": "gbdt-v1",
+  "model_name": "m1_urgency",
+  "task": "binary",                 // or "regression"
+  "objective_link": "sigmoid",      // "sigmoid" for binary, "identity" for regression
+  "n_features": 20,
+  "feature_names": ["Type", "..."], // order defines the feature array layout
+  "init_score": -0.35667494393873245,
+  "trees": [ [node, node, ...], ... ],
+  "categorical_maps": { "<feature>": { "<raw string value>": <int code> } },
+  "missing_rules": "human-readable note on NaN routing",
+  "provenance": { "lightgbm_version": "...", "exported_at_utc": "...", ... }
+}
+```
+
+### Node encoding (flat array per tree, root at index 0)
+
+- internal node: `{"f": <featureIdx>, "t": <threshold|null>, "l": <leftChildIdx>, "r": <rightChildIdx>, "nan_dir": "l"|"r"}`
+- leaf node: `{"v": <value>}`
+- child indices are absolute positions **within the same tree's array**.
+
+### Prediction rule (exact float64 semantics)
+
+At an internal node read `x = featureArray[node.f]`:
+
+1. `x` is `null`, `undefined`, or `NaN` → follow `node.nan_dir` (default `"l"`).
+2. otherwise if `x <= node.t` → go to `node.l`, else → `node.r`.
+
+`predictRaw = init_score + sum(leaf value of every tree)`.
+For `task: "binary"` the probability is `sigmoid(raw)` and is applied **only**
+in the API layer (`docs/js/inference_api.js`). Parity testing compares RAW
+scores; tolerance is `< 1e-9` max abs diff vs LightGBM's own `raw_score`
+prediction (Gate G4, `tools/parity_test.py`) — no loosening allowed.
+
+### Field notes
+
+- `init_score`: LightGBM's raw-score offset (from `boost_from_average`).
+  Derived **empirically** at export time from the booster itself via
+  probe-row cross-checks (see `src/ml/export_js.py`), never guessed from docs.
+- `categorical_maps`: raw string value → integer code, used by
+  `docs/js/features.js` **before** tree evaluation (trees only ever see the
+  encoded integers). Unmapped or missing values encode to `NaN` and route via
+  `nan_dir`, mirroring `src/ml/features.py`.
+- `missing_rules`: human-readable summary; per-node truth is `nan_dir`.
+- Only numeric `<=` splits exist in shipped models (the pipeline label-encodes
+  categoricals); the exporter refuses trees containing categorical `==` splits.
+
+## Regenerating
+
+```bash
+.venv/Scripts/python.exe tools/measure_rss.py --label m1-full-train -- \
+  .venv/Scripts/python.exe src/ml/train_urgency.py
+.venv/Scripts/python.exe src/ml/export_js.py --booster out/m1_model.txt \
+  --name m1_urgency --spec out/m1_feature_spec.json \
+  --metrics out/m1_metrics.json --parity-rows-csv out/m1_parity_rows.csv
+.venv/Scripts/python.exe tools/parity_test.py --n 2000   # Gate G4, must exit 0
+```
+
+Nothing in `models/` is hand-edited; `manifest.json` sha256s detect drift.

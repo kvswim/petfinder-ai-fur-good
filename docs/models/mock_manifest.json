@@ -1,0 +1,11 @@
+{
+  "format": "gbdt-v1",
+  "version": "mock-0.1.0",
+  "generated_at": "2026-12-21T00:00:00Z",
+  "note": "Mock manifest so docs/js/inference_api.js can load from docs/models/ without path changes when the real workstream swaps USE_MOCK.",
+  "models": {
+    "urgency": { "file": "mock_urgency.gbdt-v1.json", "target": "urgency_score" },
+    "appeal": { "file": "mock_appeal.gbdt-v1.json", "target": "appeal_score" }
+  },
+  "features": ["age_years", "desc_len", "species_cat", "species_dog", "colors_n", "has_photo"]
+}

@@ -1,0 +1,19 @@
+{
+  "format": "gbdt-v1",
+  "model": "appeal_mock",
+  "version": "mock-0.1.0",
+  "note": "Trivial single-split tree; placeholder for the real gbdt-v1 artifact exported by src/ml/export_js.py.",
+  "feature_names": ["desc_len", "colors_n"],
+  "base_score": 42,
+  "trees": [
+    {
+      "depth": 1,
+      "nodes": [
+        { "leaf": true, "value": -8 },
+        { "leaf": true, "value": 14 }
+      ],
+      "feature": "desc_len",
+      "threshold": 60.0
+    }
+  ]
+}

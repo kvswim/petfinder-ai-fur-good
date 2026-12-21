@@ -1,0 +1,55 @@
+# BrightPaws demo — manual judge click-through checklist
+
+Serve `docs/` over HTTP (modules require it; see note at the end):
+
+```bash
+node tools/check_site.mjs          # serves repo root on http://127.0.0.1:8123
+# open http://127.0.0.1:8123/docs/index.html
+```
+
+Or run any static server rooted at `docs/`. Automated equivalents live in
+`tools/check_site.mjs` (`--logic-only` for the fixture test, `--url <base>` for a deployment).
+
+## Click-through (judge persona)
+
+1. **Landing** — Open `index.html`. See the one-paragraph pitch, a "hackathon demo / simulated
+   payments" notice, and working links to the dashboard and the Luna demo campaign.
+2. **Create Luna via form** — On `dashboard.html`, click **Load demo pet (Luna)** (or type the
+   fixture by hand). Click **Run AI analysis**.
+   *Expected:* urgency score between 0 and 1 with plain-language reason codes; appeal score
+     0–100 with **exactly 3** improvement tips; a 3-row tier table (label, amount, P(donate),
+     predicted funds range) with exactly one "recommended" badge.
+3. **Determinism spot-check** — Click **Run AI analysis** again with the same profile.
+   *Expected:* identical numbers every time (mock inference is a fixed function; no randomness).
+4. **Publish campaign** — Click **Publish campaign**.
+   *Expected:* browser navigates to `campaign.html#p=<base64url JSON>` and renders Luna's story
+   card, "Photo health" appeal section with 3 tips, progress bar, share button, and tier buttons
+   ranked by P(donate).
+5. **Simulated pledge** — Click a tier button, e.g. $25 Champion. The modal shows the banner
+   **"Simulated checkout - Stripe test-mode demo, no real payment is processed"**. Try an empty
+   card number first (expect a client-side validation message), then `4242 4242 4242 4242`,
+   expiry `12/28`, CVC `123`, and click **Pay**.
+   *Expected:* modal closes, progress bar animates up by the pledge amount, a donor id and
+   day-streak line appear. No network request is made anywhere (check devtools Network tab).
+6. **Revisit for streak** — Reload the campaign URL (or open it in the same browser after
+   another session/day boundary is not required for the demo: the pledge persists in
+   localStorage). Click another tier.
+   *Expected:* progress includes all pledges from this browser; the donor line reports your
+   giving streak. Clearing site data resets pledges (progress head start is hash-seeded, so it
+   stays stable per profile id).
+7. **Share** — Click **Share this campaign (copy link)** and paste.
+   *Expected:* the full URL including `#p=` fragment; opening it in a fresh tab renders the same
+   campaign with the same seeded progress baseline.
+8. **Safety panel** — Back on `dashboard.html`, inspect the "Traffic safety panel (simulated)".
+   *Expected:* ~30% of simulated events are bot-like and flagged with reasons (sub-human
+   intervals, request bursts, impossible form-fill timings); flagged rows list each reason.
+9. **Empty state** — Open bare `campaign.html` with no `#p=` fragment.
+   *Expected:* friendly "No campaign loaded" card linking back to the dashboard and landing page.
+
+## Notes
+
+- `index.html` renders from `file://` directly; `dashboard.html`/`campaign.html` use ES modules
+  and therefore require an HTTP origin (GitHub Pages or any static server) — this is a browser
+  security rule, not a site bug.
+- All state lives in `localStorage` keys `brightpaws.pledges.v1` / `brightpaws.mydonor.v1`;
+  nothing leaves the browser.
