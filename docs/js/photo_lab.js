@@ -1,7 +1,7 @@
 // Contract v2 MOCK implementation — the real docs/js/inference_api.js will export
 // these exact names; swapping is the single USE_MOCK flag in docs/js/app.js.
 //
-// FLAG NAMES MUST BE RECONCILED WITH out/schema_probe.md PAWULARITY COLUMNS BEFORE DEPLOY
+// PROVISIONAL WEIGHTS - replaced by model-derived deltas when real inference lands; flag names reconciled 2026-12-22 against out/schema_probe.md
 //
 // Deterministic mock math only: no Math.random, no I/O, safe to import in Node
 // (tools/check_site.mjs exercises these functions directly).
@@ -9,30 +9,45 @@
 import { FIXTURE_PETS, hashString } from "./data.js";
 import { scoreUrgency } from "./mock_inference.js";
 
-// Canonical Pawpularity composition flag names (placeholder truth — see top comment).
-export const PHOTO_FLAGS = Object.freeze(["Focus", "Eyes", "Face", "Near-Action", "Accessory", "Group", "Blur"]);
+// Real Pawpularity composition columns (petfinder-pawpularity-score), dataset order,
+// reconciled 2026-12-22 against out/schema_probe.md. Values are int64 0/1 per column.
+export const PHOTO_FLAGS = Object.freeze([
+  "Subject Focus", "Eyes", "Face", "Near", "Action", "Accessory",
+  "Group", "Collage", "Human", "Occlusion", "Info", "Blur",
+]);
 
-// 0/1 default state per flag before any user override.
+// 0/1 default state per flag before any user override (real schema: all columns exist as 0/1).
 export const DEFAULT_FLAG_STATES = Object.freeze({
-  Focus: 1,
-  Eyes: 1,
-  Face: 1,
-  "Near-Action": 0,
+  "Subject Focus": 0,
+  Eyes: 0,
+  Face: 0,
+  Near: 0,
+  Action: 0,
   Accessory: 0,
   Group: 0,
+  Collage: 0,
+  Human: 0,
+  Occlusion: 0,
+  Info: 0,
   Blur: 0,
 });
 
-// Signed appeal weight per flag ON-state. Positive = having the flag lifts appeal;
-// negative = the flag hurts. Flipping a flag from its default moves the score by
-// weight * delta (see scoreAppealWithBand).
+// PROVISIONAL signed appeal weight per flag ON-state — placeholder values, not
+// model-derived. Positive = having the flag lifts appeal; negative = the flag
+// hurts. Flipping a flag from its default moves the score by weight * delta
+// (see scoreAppealWithBand). Replaced when real inference lands.
 export const FLAG_WEIGHTS = Object.freeze({
-  Focus: 9,
+  "Subject Focus": 9,
   Eyes: 7,
   Face: 5,
-  "Near-Action": 4,
-  Accessory: 2,
-  Group: -3,
+  Near: 3,
+  Action: 2,
+  Accessory: -1,
+  Group: -2,
+  Collage: -6,
+  Human: -5,
+  Occlusion: -5,
+  Info: -1,
   Blur: -8,
 });
 
@@ -40,12 +55,17 @@ export const FLAG_WEIGHTS = Object.freeze({
 const TIP_WEIGHT_THRESHOLD = 5;
 
 const FLAG_TIPS = Object.freeze({
-  Focus: "Recapture with the pet's eyes tack-sharp — focus is the heaviest positive signal in the flag table.",
+  "Subject Focus": "Recapture with the pet's eyes tack-sharp — subject focus is the heaviest positive signal in the flag table.",
   Eyes: "Get eye contact: photos where the animal looks into the lens rate markedly higher.",
   Face: "Show the full face unobstructed; partial-face shots underperform consistently.",
-  "Near-Action": "Add a close-range action shot (play, treat reach) — near-action frames lift appeal.",
-  Accessory: "A simple collar or bandana adds context without distracting from the face.",
-  Group: "Single-subject photos outperform group shots for appeal; feature this pet alone first.",
+  Near: "Move the camera closer — near-frame shots put the pet, not the background, front and center.",
+  Action: "Add one candid action moment (play, stride); static posed frames read flat.",
+  Accessory: "Keep accessories minimal — a distracting collar or prop pulls attention off the face.",
+  Group: "Feature a single subject; group shots split donor attention and score lower.",
+  Collage: "Use single photos, not collages — multi-panel images read as filler and score worse.",
+  Human: "Keep hands and people out of frame where possible; they distract from the pet.",
+  Occlusion: "Remove obstructions (bars, blankets, shadows) covering the pet's body or face.",
+  Info: "Strip overlaid text and watermarks — clean frames photograph better for appeal.",
   Blur: "Replace any blurry frame — motion blur is the single heaviest penalty in the flag table.",
 });
 

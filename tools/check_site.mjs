@@ -248,8 +248,16 @@ async function checkContractV2() {
     const lab = await import(labUrl);
     const luna = FIXTURE_PETS.find((p) => p.id === "luna");
 
+    // --- flag names reconciled against the real Pawpularity schema (out/schema_probe.md) ---
+    const REAL_FLAGS = ["Subject Focus", "Eyes", "Face", "Near", "Action", "Accessory", "Group", "Collage", "Human", "Occlusion", "Info", "Blur"];
+    record(
+      "PHOTO_FLAGS matches real pawpularity columns (12, dataset order)",
+      JSON.stringify([...lab.PHOTO_FLAGS]) === JSON.stringify(REAL_FLAGS),
+      `n=${lab.PHOTO_FLAGS.length}`
+    );
+
     // --- scoreAppealWithBand: determinism + band containment ---
-    const overrides = { Focus: 0, Blur: 1 };
+    const overrides = { "Subject Focus": 0, Blur: 1 };
     const r1 = lab.scoreAppealWithBand(luna, overrides);
     const r2 = lab.scoreAppealWithBand(luna, overrides);
     record(
@@ -257,7 +265,7 @@ async function checkContractV2() {
       JSON.stringify(r1) === JSON.stringify(r2),
       `score=${r1.score} band=[${r1.band}]`
     );
-    const bandOk = [ {}, { Focus: 0 }, { Blur: 1 }, { Eyes: 0, Face: 0, "Near-Action": 1 }, overrides ]
+    const bandOk = [ {}, { "Subject Focus": 1 }, { Blur: 1 }, { Eyes: 1, Face: 1, Near: 1 }, overrides ]
       .every((ov) => {
         const r = lab.scoreAppealWithBand(luna, ov);
         return Number.isFinite(r.score) && r.band[0] <= r.score && r.score <= r.band[1];
@@ -339,7 +347,7 @@ async function checkContractV2() {
 
     // --- reconcile() strict-mode guard ---
     let recThrew = false;
-    try { lab.reconcile(["Focus", "Eyes"], true); } catch { recThrew = true; }
+    try { lab.reconcile(["Subject Focus", "Eyes"], true); } catch { recThrew = true; }
     const recOk = lab.reconcile([...lab.PHOTO_FLAGS], true).ok === true;
     record("photo_lab reconcile() strict guard throws on mismatch, accepts canonical list", recThrew && recOk);
 
