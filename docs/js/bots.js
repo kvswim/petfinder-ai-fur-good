@@ -1,4 +1,6 @@
 // Simulated traffic generator + safety panel renderer.
+
+import { t } from "./i18n.js";
 // Pure logic: deterministic (fixed seed LCG), no Math.random, DOM-safe in Node.
 
 // Deterministic PRNG (LCG) so the demo panel is reproducible run to run.
@@ -29,20 +31,20 @@ export function generateTrafficEvents(count = 48, startTs = Date.UTC(2026, 0, 1,
       // Bots: sub-human intervals, bursts, impossible form-fill timings.
       const gapMs = Math.floor(rng() * 400); // < 0.4s between events
       ts += gapMs;
-      if (gapMs < 250) flags.push("sub-human inter-event interval (" + gapMs + " ms)");
+      if (gapMs < 250) flags.push(t("bots.flag.subhuman", { ms: gapMs }));
 
       const roll = rng();
       let event;
       if (roll < 0.35) {
         event = "page_view";
         if (i > 0 && events[i - 1].session === session && gapMs < 250) {
-          flags.push("burst of requests from same session");
+          flags.push(t("bots.flag.burst"));
         }
       } else if (roll < 0.7) {
         event = "fill_form";
         const fillMs = Math.floor(rng() * FORM_FILL_MIN_MS * 0.4); // impossible speed
         ts += fillMs;
-        flags.push("form filled in " + fillMs + " ms (below " + FORM_FILL_MIN_MS + " ms human floor)");
+        flags.push(t("bots.flag.formfill", { ms: fillMs, floor: FORM_FILL_MIN_MS }));
       } else {
         event = BOT_EVENTS[Math.floor(rng() * BOT_EVENTS.length)];
       }
@@ -75,11 +77,11 @@ export function makeBotBurst(sessionId = "s-burst-demo", startTs = Date.UTC(2026
     const gapMs = 80 + Math.floor(rng() * 170); // sub-human: always < 250 ms
     ts += gapMs;
     const event = i === 3 || i === 4 ? "fill_form" : i % 3 === 0 ? "page_view" : "pledge_click";
-    const flags = ["sub-human inter-event interval (" + gapMs + " ms)", "burst of requests from same session"];
+    const flags = [t("bots.flag.subhuman", { ms: gapMs }), t("bots.flag.burst")];
     if (event === "fill_form") {
       const fillMs = 50 + Math.floor(rng() * 400); // impossible form-fill timing
       ts += fillMs;
-      flags.push("form filled in " + fillMs + " ms (below " + FORM_FILL_MIN_MS + " ms human floor)");
+      flags.push(t("bots.flag.formfill", { ms: fillMs, floor: FORM_FILL_MIN_MS }));
     }
     events.push({ event, ts, session: sessionId, flags });
   }
@@ -102,22 +104,22 @@ export function renderSafetyPanel(events, el) {
   const flagged = flaggedEvents(events);
 
   const heading = document.createElement("h2");
-  heading.textContent = "Traffic safety panel (simulated)";
+  heading.textContent = t("safety.title");
   el.textContent = "";
   el.appendChild(heading);
 
   const summary = document.createElement("p");
   const summaryStrong = document.createElement("span");
   summaryStrong.className = flagged.length ? "flag" : "ok-text";
-  summaryStrong.textContent = String(flagged.length) + " of " + events.length + " events flagged";
+  summaryStrong.textContent = t("safety.flagged", { n: flagged.length, m: events.length });
   summary.appendChild(summaryStrong);
-  summary.appendChild(document.createTextNode(" — bot-like traffic is filtered out before scoring, so demo metrics stay honest."));
+  summary.appendChild(document.createTextNode(t("safety.tail")));
   el.appendChild(summary);
 
   if (!flagged.length) {
     const ok = document.createElement("p");
     ok.className = "ok-text";
-    ok.textContent = "No suspicious activity in this window.";
+    ok.textContent = t("safety.none");
     el.appendChild(ok);
     return { flagged: 0, total: events.length };
   }
@@ -125,7 +127,7 @@ export function renderSafetyPanel(events, el) {
   const table = document.createElement("table");
   table.className = "log";
   const thead = document.createElement("thead");
-  thead.innerHTML = "<tr><th scope='col'>Time (UTC)</th><th scope='col'>Session</th><th scope='col'>Event</th><th scope='col'>Flag reasons</th></tr>";
+  thead.innerHTML = "<tr><th scope='col'>" + t("safety.th_time") + "</th><th scope='col'>" + t("safety.th_session") + "</th><th scope='col'>" + t("safety.th_event") + "</th><th scope='col'>" + t("safety.th_flags") + "</th></tr>";
   table.appendChild(thead);
   const tbody = document.createElement("tbody");
   for (const e of flagged) {

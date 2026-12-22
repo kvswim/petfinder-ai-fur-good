@@ -11,9 +11,10 @@
 <header class="site">
   <div class="wrap">
     <span class="brand">🐾 BrightPaws</span>
-    <nav aria-label="Main">
-      <a href="index.html">Home</a>
-      <a href="dashboard.html">Rescuer dashboard</a>
+    <nav aria-label="Main" data-i18n-aria="common.main_aria">
+      <a href="index.html" data-i18n="common.home">Home</a>
+      <a href="dashboard.html" data-i18n="common.dashboard">Rescuer dashboard</a>
+      <span class="lang-slot" data-lang-toggle></span>
     </nav>
   </div>
 </header>
@@ -23,11 +24,11 @@
   <noscript><p>This demo page needs JavaScript enabled (all processing stays in your browser).</p></noscript>
 </main>
 
-<div class="notice" role="note" style="max-width:60rem;margin:1rem auto">
+<div class="notice" role="note" style="max-width:60rem;margin:1rem auto" data-i18n-html="camp.notice">
   Hackathon demo: checkout is a <strong>simulated Stripe test-mode demo — no real payment is processed</strong>.
 </div>
 
-<footer class="site">
+<footer class="site" data-i18n="camp.footer">
   BrightPaws donor campaign · shareable via URL fragment · pledges stored locally in your browser only
 </footer>
 </body>

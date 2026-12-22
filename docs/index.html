@@ -6,22 +6,24 @@
 <title>BrightPaws — AI fundraising copilot for animal shelters</title>
 <meta name="description" content="BrightPaws: browser-based AI fundraising copilot for animal shelters. Hackathon demo with simulated payments.">
 <link rel="stylesheet" href="css/style.css">
+<script type="module" src="js/i18n.js"></script>
 </head>
 <body>
 <header class="site">
   <div class="wrap">
     <span class="brand">🐾 BrightPaws</span>
-    <nav aria-label="Main">
-      <a href="dashboard.html">Rescuer dashboard</a>
-      <a href="campaign.html#p=eyJpZCI6Imx1bmEiLCJuYW1lIjoiTHVuYSIsInNwZWNpZXMiOiJjYXQiLCJhZ2VfeWVhcnMiOjYsImJyZWVkIjoiRG9tZXN0aWMgU2hvcnRoYWlyIiwiY29sb3JzIjpbImJyb3duIiwid2hpdGUiXSwiZ2VuZGVyIjoiZmVtYWxlIiwiZGVzY3JpcHRpb24iOiJMdW5hIGlzIGEgY2FsbSA2LXllYXItb2xkIERvbWVzdGljIFNob3J0aGFpci4uLiIsInBob3RvIjoiaW1nL2x1bmEuc3ZnIn0">Luna demo campaign</a>
+    <nav aria-label="Main" data-i18n-aria="common.main_aria">
+      <a href="dashboard.html" data-i18n="common.dashboard">Rescuer dashboard</a>
+      <a href="campaign.html#p=eyJpZCI6Imx1bmEiLCJuYW1lIjoiTHVuYSIsInNwZWNpZXMiOiJjYXQiLCJhZ2VfeWVhcnMiOjYsImJyZWVkIjoiRG9tZXN0aWMgU2hvcnRoYWlyIiwiY29sb3JzIjpbImJyb3duIiwid2hpdGUiXSwiZ2VuZGVyIjoiZmVtYWxlIiwiZGVzY3JpcHRpb24iOiJMdW5hIGlzIGEgY2FsbSA2LXllYXItb2xkIERvbWVzdGljIFNob3J0aGFpci4uLiIsInBob3RvIjoiaW1nL2x1bmEuc3ZnIn0" data-i18n="home.nav_demo">Luna demo campaign</a>
+      <span class="lang-slot" data-lang-toggle></span>
     </nav>
   </div>
 </header>
 
 <main class="wrap">
   <section class="hero">
-    <h1>BrightPaws — an AI fundraising copilot for animal shelters</h1>
-    <p>
+    <h1 data-i18n="home.tagline">BrightPaws — an AI fundraising copilot for animal shelters</h1>
+    <p data-i18n-html="home.pitch">
       BrightPaws helps shelters raise more for every animal: it scores each pet's
       <strong>urgency</strong>, grades listing photos and stories with concrete
       <strong>photo tips</strong>, recommends <strong>donation tiers</strong> donors are
@@ -30,30 +32,28 @@
       All inference runs in your browser — zero server cost, works offline.
     </p>
     <p>
-      <a class="btn" href="dashboard.html">Open the rescuer dashboard</a>
+      <a class="btn" href="dashboard.html" data-i18n="home.cta_dashboard">Open the rescuer dashboard</a>
       &nbsp;
-      <a class="btn secondary" href="campaign.html#p=eyJpZCI6Imx1bmEiLCJuYW1lIjoiTHVuYSIsInNwZWNpZXMiOiJjYXQiLCJhZ2VfeWVhcnMiOjYsImJyZWVkIjoiRG9tZXN0aWMgU2hvcnRoYWlyIiwiY29sb3JzIjpbImJyb3duIiwid2hpdGUiXSwiZ2VuZGVyIjoiZmVtYWxlIiwiZGVzY3JpcHRpb24iOiJMdW5hIGlzIGEgY2FsbSA2LXllYXItb2xkIERvbWVzdGljIFNob3J0aGFpci4uLiIsInBob3RvIjoiaW1nL2x1bmEuc3ZnIn0">See a demo campaign (Luna)</a>
+      <a class="btn secondary" href="campaign.html#p=eyJpZCI6Imx1bmEiLCJuYW1lIjoiTHVuYSIsInNwZWNpZXMiOiJjYXQiLCJhZ2VfeWVhcnMiOjYsImJyZWVkIjoiRG9tZXN0aWMgU2hvcnRoYWlyIiwiY29sb3JzIjpbImJyb3duIiwid2hpdGUiXSwiZ2VuZGVyIjoiZmVtYWxlIiwiZGVzY3JpcHRpb24iOiJMdW5hIGlzIGEgY2FsbSA2LXllYXItb2xkIERvbWVzdGljIFNob3J0aGFpci4uLiIsInBob3RvIjoiaW1nL2x1bmEuc3ZnIn0" data-i18n="home.cta_demo">See a demo campaign (Luna)</a>
     </p>
   </section>
 
-  <div class="notice" role="note">
+  <div class="notice" role="note" data-i18n-html="home.notice">
     This is a hackathon demo. All payments are <strong>simulated</strong> — no real payment is
     processed anywhere on this site.
   </div>
 
   <section class="card">
-    <h2>How the demo flows</h2>
+    <h2 data-i18n="home.flow_h2">How the demo flows</h2>
     <ol>
-      <li><strong>Rescuer</strong> creates a pet profile (or loads the Luna demo pet) in the
-        <a href="dashboard.html">dashboard</a> and gets urgency, appeal, and tier recommendations.</li>
-      <li><strong>Publish</strong> turns the profile into a shareable campaign link.</li>
-      <li><strong>Donor</strong> opens the <a href="campaign.html#p=eyJpZCI6Imx1bmEiLCJuYW1lIjoiTHVuYSIsInNwZWNpZXMiOiJjYXQiLCJhZ2VfeWVhcnMiOjYsImJyZWVkIjoiRG9tZXN0aWMgU2hvcnRoYWlyIiwiY29sb3JzIjpbImJyb3duIiwid2hpdGUiXSwiZ2VuZGVyIjoiZmVtYWxlIiwiZGVzY3JpcHRpb24iOiJMdW5hIGlzIGEgY2FsbSA2LXllYXItb2xkIERvbWVzdGljIFNob3J0aGFpci4uLiIsInBob3RvIjoiaW1nL2x1bmEuc3ZnIn0">campaign page</a>,
-        picks a tier, and completes a clearly-labeled simulated checkout.</li>
+      <li><strong data-i18n="home.step1_who">Rescuer</strong><span data-i18n="home.step1_a"> creates a pet profile (or loads the Luna demo pet) in the </span><a href="dashboard.html" data-i18n="home.link_dashboard">dashboard</a><span data-i18n="home.step1_b"> and gets urgency, appeal, and tier recommendations.</span></li>
+      <li><strong data-i18n="home.step2_who">Publish</strong> <span data-i18n="home.step2_a">turns the profile into a shareable campaign link.</span></li>
+      <li><strong data-i18n="home.step3_who">Donor</strong> <span data-i18n="home.step3_a">opens the </span><a href="campaign.html#p=eyJpZCI6Imx1bmEiLCJuYW1lIjoiTHVuYSIsInNwZWNpZXMiOiJjYXQiLCJhZ2VfeWVhcnMiOjYsImJyZWVkIjoiRG9tZXN0aWMgU2hvcnRoYWlyIiwiY29sb3JzIjpbImJyb3duIiwid2hpdGUiXSwiZ2VuZGVyIjoiZmVtYWxlIiwiZGVzY3JpcHRpb24iOiJMdW5hIGlzIGEgY2FsbSA2LXllYXItb2xkIERvbWVzdGljIFNob3J0aGFpci4uLiIsInBob3RvIjoiaW1nL2x1bmEuc3ZnIn0" data-i18n="home.link_campaign">campaign page</a><span data-i18n="home.step3_b">, picks a tier, and completes a clearly-labeled simulated checkout.</span></li>
     </ol>
   </section>
 </main>
 
-<footer class="site">
+<footer class="site" data-i18n="home.footer">
   BrightPaws · Kaggle hackathon demo · static site, no build step, no external calls · payments are simulated
 </footer>
 </body>

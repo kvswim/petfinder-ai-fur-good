@@ -21,6 +21,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DOCS = path.join(ROOT, "docs");
 const PAGES = ["index.html", "dashboard.html", "campaign.html"];
 const PURE_MODULES = [
+  "js/i18n.js",
   "js/data.js",
   "js/mock_inference.js",
   "js/photo_lab.js",
@@ -364,6 +365,213 @@ async function checkContractV2() {
   }
 }
 
+// ---------- i18n checks ----------
+// Keys built by string concatenation at call sites (static t("literal") scan cannot see them).
+const DYNAMIC_KEYS = [
+  "triage.int.fundraise", "triage.int.photo_help", "triage.int.visibility_only",
+  "species.cat", "species.dog", "species.other",
+  "camp.streak_one", "camp.streak_many",
+];
+
+// Minimal DOM stub for toggle/boot simulation (no dependencies).
+function makeStubEl(tag) {
+  return {
+    tagName: tag, children: [], attrs: {}, listeners: {}, _text: "", _cls: "",
+    set className(v) { this._cls = v; }, get className() { return this._cls; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+    appendChild(c) { this.children.push(c); return c; },
+    append(...cs) { this.children.push(...cs); },
+    addEventListener(t, f) { this.listeners[t] = f; },
+    removeEventListener() {},
+    querySelector(sel) {
+      const want = sel.replace(".", "");
+      const find = (n) => {
+        if ((n._cls || "").split(" ").includes(want)) return n;
+        for (const c of n.children || []) { const r = find(c); if (r) return r; }
+        return null;
+      };
+      return find(this);
+    },
+    set textContent(v) { this._text = String(v); this.children.length = 0; },
+    get textContent() { return this._text; },
+    set innerHTML(v) { this._html = v; }, get innerHTML() { return this._html || ""; },
+    focus() {}, remove() {},
+  };
+}
+
+async function checkI18n(i18n) {
+  // --- dictionary parity + required verbatim strings ---
+  const enKeys = Object.keys(i18n.DICT.en).sort();
+  const msKeys = Object.keys(i18n.DICT.ms).sort();
+  record(
+    "i18n: en/ms dictionaries have identical key sets",
+    JSON.stringify(enKeys) === JSON.stringify(msKeys),
+    `en=${enKeys.length} ms=${msKeys.length}` +
+      (JSON.stringify(enKeys) === JSON.stringify(msKeys) ? "" : ` diff-only-en=${enKeys.filter((k) => !msKeys.includes(k))} diff-only-ms=${msKeys.filter((k) => !enKeys.includes(k))}`)
+  );
+  const emptyEn = enKeys.filter((k) => !String(i18n.DICT.en[k]).trim());
+  record("i18n: no empty EN values", emptyEn.length === 0, emptyEn.join(","));
+  record(
+    "i18n: simulated-checkout banner verbatim in EN + simulation-labeled in MS",
+    i18n.DICT.en["checkout.banner"] === "Simulated checkout - Stripe test-mode demo, no real payment is processed" &&
+      /simulasi/i.test(i18n.DICT.ms["checkout.banner"]),
+    `en="${i18n.DICT.en["checkout.banner"]}"`
+  );
+
+  // --- collect referenced keys: t("literal") + dict-key-shaped string literals in consumer JS
+  //     (i18n.js itself excluded from the literal scan so its own dictionary definitions cannot
+  //     trivially satisfy "referenced"), plus data-i18n attrs in the three pages ---
+  const referenced = new Set(DYNAMIC_KEYS);
+  const consumerModules = PURE_MODULES.filter((f) => f !== "js/i18n.js").concat(["js/dashboard.js", "js/campaign.js"]);
+  for (const f of consumerModules) {
+    const src = await readFile(path.join(DOCS, f), "utf8");
+    for (const m of src.matchAll(/\bt\(\s*(["'])((?:[^"'])+)\1/g)) {
+      // keys ending in "." are concatenation prefixes ("triage.int." + code) — the full
+      // keys are enumerated in DYNAMIC_KEYS above; skip the partial.
+      if (!m[2].endsWith(".")) referenced.add(m[2]);
+    }
+    for (const m of src.matchAll(/(["'])((?:common|species|home|dash|triage|urgency|appeal|photo|patron|safety|bots|prov|checkout|camp)\.[A-Za-z0-9_.]+)\1/g)) {
+      if (!m[2].endsWith(".")) referenced.add(m[2]);
+    }
+  }
+  const htmlKeys = new Set();
+  for (const page of PAGES) {
+    const src = await readFile(path.join(DOCS, page), "utf8");
+    for (const m of src.matchAll(/data-i18n(?:-html|-aria|-ph|-alt)?\s*=\s*"([^"]+)"/g)) htmlKeys.add(m[1]);
+  }
+  const missingEn = [...referenced].filter((k) => !(k in i18n.DICT.en));
+  const missingMs = [...referenced].filter((k) => !(k in i18n.DICT.ms));
+  const missingHtmlEn = [...htmlKeys].filter((k) => !(k in i18n.DICT.en));
+  const missingHtmlMs = [...htmlKeys].filter((k) => !(k in i18n.DICT.ms));
+  record(
+    `i18n: all ${referenced.size} JS-referenced keys exist in en+ms`,
+    missingEn.length === 0 && missingMs.length === 0,
+    `missing-en=${missingEn.join(",") || "none"} missing-ms=${missingMs.join(",") || "none"}`
+  );
+  record(
+    `i18n: all ${htmlKeys.size} data-i18n keys exist in en+ms`,
+    missingHtmlEn.length === 0 && missingHtmlMs.length === 0,
+    `missing-en=${missingHtmlEn.join(",") || "none"} missing-ms=${missingHtmlMs.join(",") || "none"}`
+  );
+
+  // --- fallback chain: unknown key returns the literal, never throws; ms falls back to en ---
+  record(
+    "i18n: t() unknown-key fallback returns literal",
+    i18n.t("no.such.key.at.all") === "no.such.key.at.all" && i18n.t("camp.streak_many", { id: "d1", n: 2 }).includes("d1")
+  );
+
+  // --- toggle simulation with a DOM stub: lang switch, persistence, aria-pressed, listener re-render ---
+  const savedDoc = globalThis.document;
+  const savedWin = globalThis.window;
+  const savedLS = globalThis.localStorage;
+  try {
+    const lsMap = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null),
+      setItem: (k, v) => lsMap.set(k, String(v)),
+      removeItem: (k) => lsMap.delete(k),
+    };
+    const stubDoc = {
+      documentElement: { lang: "en" },
+      querySelectorAll: () => [],
+      createElement: (tag) => makeStubEl(tag),
+    };
+    globalThis.document = stubDoc;
+    globalThis.window = globalThis;
+
+    const host = makeStubEl("span");
+    stubDoc.querySelectorAll = (sel) => (sel === "[data-lang-toggle]" ? [host] : []);
+    i18n.mountLangToggle();
+    const wrap = host.children[0];
+    const btns = wrap ? wrap.children : [];
+    record(
+      "i18n: mountLangToggle injects EN|BM buttons with aria-pressed",
+      btns.length === 2 && btns[0].textContent === "EN" && btns[1].textContent === "BM" &&
+        btns[0].attrs["aria-pressed"] === "true" && btns[1].attrs["aria-pressed"] === "false"
+    );
+
+    let reRenders = 0;
+    const unsub = i18n.onLangChange(() => reRenders++);
+    // click the BM button (listener captured by the stub)
+    btns[1].listeners.click();
+    record(
+      "i18n: BM toggle switches documentElement.lang + persists bp_lang + fires re-render listeners",
+      i18n.getLang() === "ms" && stubDoc.documentElement.lang === "ms" &&
+        lsMap.get("bp_lang") === "ms" && reRenders === 1 && i18n.t("common.home") === "Utama" &&
+        btns[0].attrs["aria-pressed"] === "false" && btns[1].attrs["aria-pressed"] === "true",
+      `lang=${i18n.getLang()} htmlLang=${stubDoc.documentElement.lang} reRenders=${reRenders}`
+    );
+
+    // boot() restores the persisted language (fresh-boot simulation)
+    i18n.boot();
+    record(
+      "i18n: boot() restores persisted language from localStorage",
+      lsMap.get("bp_lang") === "ms" && i18n.getLang() === "ms" && stubDoc.documentElement.lang === "ms"
+    );
+
+    // cleanup: back to EN, drop stubs
+    i18n.setLang("en");
+    unsub();
+  } finally {
+    if (savedDoc === undefined) delete globalThis.document; else globalThis.document = savedDoc;
+    if (savedWin === undefined) delete globalThis.window; else globalThis.window = savedWin;
+    if (savedLS === undefined) delete globalThis.localStorage; else globalThis.localStorage = savedLS;
+  }
+
+  // --- hardcoded-English scan of the three HTML bodies ---
+  const VOID_TAGS = new Set(["input", "img", "br", "hr", "meta", "link", "source", "area", "base", "col", "embed", "track", "wbr"]);
+  const BRAND_OR_PET = /^(🐾\s*)?(BrightPaws|Luna|Mochi|Pepper|Nibbles)$/;
+  const PUNCT_ONLY = /^[\s·—–,.;:!?"'“”‘’()&$%/\d+*=#]+$/;
+
+  for (const page of PAGES) {
+    const html = await readFile(path.join(DOCS, page), "utf8");
+    const bodyMatch = html.match(/<body[^>]*>([\s\S]*)<\/body>/i);
+    if (!bodyMatch) { record(`i18n: ${page} has a <body>`, false); continue; }
+    let body = bodyMatch[1];
+    // exempt <noscript> regions (i18n cannot run without JS; documented exemption)
+    const noscriptRegions = [];
+    body = body.replace(/<noscript>[\s\S]*?<\/noscript>/gi, (m) => { noscriptRegions.push(m); return `\x00NS${noscriptRegions.length - 1}\x00`; });
+    body = body.replace(/<!--[\s\S]*?-->/g, "");
+
+    const stack = []; // {tag, covered}
+    const violations = [];
+    const tokenRe = /<\/?([a-zA-Z][a-zA-Z0-9]*)((?:"[^"]*"|'[^']*'|[^>"])*)>|([^<]+)/g;
+    let tok;
+    while ((tok = tokenRe.exec(body))) {
+      const [full, openName, attrs, text] = tok;
+        if (text !== undefined) {
+          if (/\x00NS\d+\x00/.test(text)) continue; // noscript placeholder tokens
+          const decoded = text
+            .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<")
+            .replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+          const chunk = decoded.replace(/\s+/g, " ").trim();
+        if (!chunk) continue;
+        const covered = stack.some((f) => f.covered);
+        if (covered) continue;
+        if (BRAND_OR_PET.test(chunk) || PUNCT_ONLY.test(chunk)) continue;
+        violations.push(chunk.slice(0, 60));
+      } else if (openName) {
+        const isClose = full.startsWith("</");
+        if (isClose) {
+          // pop to matching tag (tolerate implicit closes)
+          for (let i = stack.length - 1; i >= 0; i--) {
+            if (stack[i].tag === openName.toLowerCase()) { stack.length = i; break; }
+          }
+        } else if (!VOID_TAGS.has(openName.toLowerCase())) {
+          const covered = /data-i18n/.test(attrs || "");
+          stack.push({ tag: openName.toLowerCase(), covered });
+        }
+      }
+    }
+    record(
+      `i18n: ${page} body has no hardcoded user-visible English outside data-i18n (brand/pet names exempt)`,
+      violations.length === 0,
+      violations.length ? `offenders: ${violations.join(" | ")}` : "clean"
+    );
+  }
+}
+
 // ---------- main ----------
 let server = null;
 try {
@@ -386,6 +594,8 @@ try {
   await checkModuleImports();
   await checkLunaFixture();
   await checkContractV2();
+  const i18n = await import(pathToFileURL(path.join(DOCS, "js", "i18n.js")).href);
+  await checkI18n(i18n);
 } catch (e) {
   record("checker runtime", false, e.stack || e.message);
 } finally {

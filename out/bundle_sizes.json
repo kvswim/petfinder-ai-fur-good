@@ -1,13 +1,13 @@
 {
-  "timestamp_utc": "2026-12-22T02:18:00Z",
-  "files_total": 26,
-  "bytes_total": 98899,
+  "timestamp_utc": "2026-12-22T16:52:20Z",
+  "files_total": 36,
+  "bytes_total": 1504981,
   "by_dir": {
-    "js": 71890,
-    "(root)": 14242,
-    "css": 6599,
-    "models": 3529,
+    "models": 1337718,
+    "js": 131588,
+    "(root)": 25815,
+    "css": 7221,
     "img": 2639
   },
-  "notes": "Static-site payload measured with fs.stat sizes (bytes). GitHub Pages budget target: < 2 MB. docs/models/ still contains mock artifacts; real ones copy in at deploy once models/manifest.json + artifacts exist."
+  "notes": "Static-site payload measured with fs.stat sizes (bytes). GitHub Pages budget target: < 2 MB. Real model artifacts copied from models/ this run."
 }

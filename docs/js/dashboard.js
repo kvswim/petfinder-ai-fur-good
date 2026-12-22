@@ -1,6 +1,8 @@
 // Rescuer view wiring: pet profile form -> inference (v1 + v2 via app.js facade)
 // -> results panel, triage card, Photo Lab, Patron Match, provenance badges,
 // humility panel, and the safety panel with a deterministic bot-burst button.
+// All user-visible copy goes through i18n t(); injected panels re-render on
+// language change (static [data-i18n] markup is handled by i18n.applyI18n).
 
 import { FIXTURE_PETS, encodeProfileBase64Url } from "./data.js";
 import {
@@ -11,26 +13,57 @@ import {
 import { generateTrafficEvents, makeBotBurst, renderSafetyPanel } from "./bots.js";
 import { PHOTO_FLAGS, DEFAULT_FLAG_STATES, QUIZ_QUESTIONS } from "./photo_lab.js";
 import { renderProvenanceBadge, renderHumilityPanel } from "./provenance.js";
+import { t, onLangChange } from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
 
 let bundle = null;
 let manifest = FALLBACK_MANIFEST;
 let currentProfile = null;
+let lastPersona = null; // for Patron Match re-render after language switch
 let trafficEvents = [];
-let burstCount = 0;
+const burstHistory = []; // {startTs} of every injected burst, replayed on re-render
 
 async function init() {
   bundle = await loadBundle();
   manifest = await loadManifest(FALLBACK_MANIFEST);
   bindForm();
   bindDemoButton();
-  trafficEvents = generateTrafficEvents(48);
+  rebuildTraffic();
   renderSafetyPanel(trafficEvents, $("safety-panel"));
   wireBotBurstButton();
   buildPhotoLab();
   wirePatronMatch();
   renderHumilityPanel($("humility-panel"), manifest);
+
+  // Language switch: regenerate deterministic traffic (same seed -> same ts/session/
+  // numbers, freshly translated flags) and re-render every injected panel.
+  onLangChange(() => {
+    rebuildTraffic();
+    renderSafetyPanel(trafficEvents, $("safety-panel"));
+    if (!$("results").hidden && currentProfile) runAnalysis();
+    {
+      // Preserve the visitor's chip toggles across the language re-render.
+      const saved = photoLabOverrides();
+      buildPhotoLab();
+      for (const cb of document.querySelectorAll('input[name="pflags"]')) {
+        if (cb.value in saved) cb.checked = saved[cb.value] === 1;
+      }
+      renderPhotoLab();
+    }
+    renderHumilityPanel($("humility-panel"), manifest);
+    if (lastPersona) renderPatronResults(lastPersona);
+    const quizBtn = $("patron-quiz-btn");
+    if (quizBtn && lastPersona) quizBtn.textContent = t("patron.retake");
+  });
+}
+
+// Deterministic traffic rebuild: base stream + every burst previously injected.
+function rebuildTraffic() {
+  trafficEvents = generateTrafficEvents(48);
+  for (const b of burstHistory) {
+    trafficEvents = trafficEvents.concat(makeBotBurst("s-burst-demo", b.startTs, 12));
+  }
 }
 
 // ---------------- form + demo pet ----------------
@@ -84,7 +117,7 @@ function collectProfile() {
 function runAnalysis() {
   const profile = collectProfile();
   if (!profile.name) {
-    $("results").innerHTML = '<p class="notice">Please enter at least a pet name before running the analysis.</p>';
+    $("results").innerHTML = '<p class="notice">' + escapeHtml(t("dash.err_no_name")) + "</p>";
     return;
   }
   currentProfile = profile;
@@ -97,31 +130,31 @@ function runAnalysis() {
   const pct = Math.round(urgency.score * 100);
   const reasonsHtml = urgency.reasons.map((r) => "<li>" + escapeHtml(r) + "</li>").join("");
   $("urgency-card").innerHTML =
-    '<h2>Urgency score <span data-prov="urgency"></span></h2>' +
-    '<div class="score-row"><span class="score-big">' + urgency.score.toFixed(3) + '</span>' +
-    '<span class="muted">' + pct + '% of the way to “act now” (0–1 scale)</span></div>' +
+    "<h2>" + escapeHtml(t("dash.urgency_title")) + ' <span data-prov="urgency"></span></h2>' +
+    '<div class="score-row"><span class="score-big">' + urgency.score.toFixed(3) + "</span>" +
+    '<span class="muted">' + escapeHtml(t("dash.urgency_scale", { pct })) + "</span></div>" +
     '<ul class="reason-list">' + reasonsHtml + "</ul>";
 
   // Appeal block — exactly 3 tips (with provenance badge)
-  const tipsHtml = appeal.tips.slice(0, 3).map((t) => "<li>" + escapeHtml(t) + "</li>").join("");
+  const tipsHtml = appeal.tips.slice(0, 3).map((tip) => "<li>" + escapeHtml(tip) + "</li>").join("");
   $("appeal-card").innerHTML =
-    '<h2>Appeal score <span data-prov="appeal"></span></h2>' +
-    '<div class="score-row"><span class="score-big">' + appeal.score + '</span><span class="muted">out of 100</span></div>' +
-    '<p><strong>3 improvement tips:</strong></p><ol class="tips-list">' + tipsHtml + "</ol>";
+    "<h2>" + escapeHtml(t("dash.appeal_title")) + ' <span data-prov="appeal"></span></h2>' +
+    '<div class="score-row"><span class="score-big">' + appeal.score + '</span><span class="muted">' + escapeHtml(t("dash.out_of_100")) + "</span></div>" +
+    "<p><strong>" + escapeHtml(t("dash.tips_intro")) + '</strong></p><ol class="tips-list">' + tipsHtml + "</ol>";
 
   // Tier table (header carries the donor-model provenance badge)
   const rows = tiers
     .map(
-      (t) =>
-        "<tr><td>" + escapeHtml(t.tier_label) + " " + (t.recommended ? '<span class="badge">recommended</span>' : "") + "</td>" +
-        "<td>$" + t.amount + "</td>" +
-        "<td>" + Math.round(t.p_donate * 100) + "%</td>" +
-        "<td>$" + t.range[0] + " – $" + t.range[1] + "</td></tr>"
+      (tier) =>
+        "<tr><td>" + escapeHtml(tier.tier_label) + " " + (tier.recommended ? '<span class="badge">' + escapeHtml(t("common.recommended")) + "</span>" : "") + "</td>" +
+        "<td>$" + tier.amount + "</td>" +
+        "<td>" + Math.round(tier.p_donate * 100) + "%</td>" +
+        "<td>$" + tier.range[0] + " – $" + tier.range[1] + "</td></tr>"
     )
     .join("");
   $("tiers-card").innerHTML =
-    "<h2>Recommended donation tiers <span data-prov=\"donor_response\"></span></h2>" +
-    '<table class="tiers"><thead><tr><th scope="col">Tier</th><th scope="col">Amount</th><th scope="col">P(donate)</th><th scope="col">Predicted funds</th></tr></thead><tbody>' +
+    "<h2>" + escapeHtml(t("dash.tiers_title")) + ' <span data-prov="donor_response"></span></h2>' +
+    '<table class="tiers"><thead><tr><th scope="col">' + escapeHtml(t("dash.col_tier")) + "</th><th scope=\"col\">" + escapeHtml(t("dash.col_amount")) + "</th><th scope=\"col\">" + escapeHtml(t("dash.col_pdonate")) + "</th><th scope=\"col\">" + escapeHtml(t("dash.col_funds")) + "</th></tr></thead><tbody>" +
     rows + "</tbody></table>";
 
   wireBadges($("results"));
@@ -140,17 +173,22 @@ function runAnalysis() {
 // ---------------- triage decision card (v2) ----------------
 
 function renderTriage(profile) {
-  const t = triage(profile);
-  const codesHtml = t.reason_codes.map((c) => "<li>" + escapeHtml(c) + "</li>").join("");
+  const decision = triage(profile);
+  const codesHtml = decision.reason_codes.map((c) => "<li>" + escapeHtml(c) + "</li>").join("");
   const costNote =
-    t.intervention === "visibility-only"
-      ? '<p class="ok-text">Cost RM0 — visibility boost only. No donor money is spent on this campaign.</p>'
+    decision.intervention === "visibility-only"
+      ? '<p class="ok-text">' + escapeHtml(t("triage.rm0_note")) + "</p>"
       : "";
   $("triage-card").innerHTML =
-    "<h2>Triage decision</h2>" +
-    '<p class="score-row"><span class="badge intervention-' + escapeHtml(t.intervention) + '">' + escapeHtml(t.intervention) + "</span></p>" +
+    "<h2>" + escapeHtml(t("triage.title")) + "</h2>" +
+    '<p class="score-row"><span class="badge intervention-' + escapeHtml(decision.intervention) + '">' + escapeHtml(interventionLabel(decision.intervention)) + "</span></p>" +
     '<ul class="reason-list">' + codesHtml + "</ul>" + costNote;
   $("triage-card").hidden = false;
+}
+
+// Intervention machine-code -> translated display label (triage.int.* keys).
+function interventionLabel(code) {
+  return t("triage.int." + String(code).replace(/-/g, "_"));
 }
 
 // ---------------- Photo Lab (v2) ----------------
@@ -192,14 +230,13 @@ function renderPhotoLab() {
   const res = scoreAppealWithBand(profile, overrides);
   $("photo-lab-result").innerHTML =
     '<div class="score-row"><span class="score-big">' + res.score + '</span>' +
-    '<span class="muted">band [' + res.band[0] + ", " + res.band[1] + "] · " +
-    Object.keys(overrides).length + " flag(s) pinned</span></div>" +
-    '<svg class="sparkline" viewBox="0 0 320 46" role="img" aria-label="Appeal ' + res.score + ' with band ' + res.band[0] + " to " + res.band[1] + '">' +
+    '<span class="muted">' + escapeHtml(t("photo_lab.band", { lo: res.band[0], hi: res.band[1], n: Object.keys(overrides).length })) + "</span></div>" +
+    '<svg class="sparkline" viewBox="0 0 320 46" role="img" aria-label="' + escapeHtml(t("photo_lab.band", { lo: res.band[0], hi: res.band[1], n: Object.keys(overrides).length })) + '">' +
     sparkBandSvg(res) +
     "</svg>" +
-    '<ol class="tips-list">' + res.tips.map((t) => "<li>" + escapeHtml(t) + "</li>").join("") + "</ol>";
+    '<ol class="tips-list">' + res.tips.map((tip) => "<li>" + escapeHtml(tip) + "</li>").join("") + "</ol>";
   if (!collectProfile().name) {
-    $("photo-lab-hint").textContent = "Showing Luna's demo profile — fill the form above to scrub your own pet.";
+    $("photo-lab-hint").textContent = t("photo_lab.hint_demo");
   } else {
     $("photo-lab-hint").textContent = "";
   }
@@ -235,20 +272,20 @@ function openQuizModal() {
   const backdrop = el("div", "modal-backdrop");
   backdrop.setAttribute("role", "dialog");
   backdrop.setAttribute("aria-modal", "true");
-  backdrop.setAttribute("aria-label", "Giving-style quiz");
+  backdrop.setAttribute("aria-label", t("patron.quiz_title"));
   const modal = el("div", "modal");
 
   const h3 = document.createElement("h3");
-  h3.textContent = "Giving-style quiz (5 questions)";
+  h3.textContent = t("patron.quiz_title");
   const note = el("p", "muted");
-  note.textContent = "Deterministic persona mapping — your answers are not stored or sent anywhere.";
+  note.textContent = t("patron.quiz_note");
   modal.append(h3, note);
 
   const form = el("form", "");
   QUIZ_QUESTIONS.forEach((question, qi) => {
     const fs = document.createElement("fieldset");
     const legend = document.createElement("legend");
-    legend.textContent = (qi + 1) + ". " + question.q;
+    legend.textContent = (qi + 1) + ". " + t(question.qKey);
     fs.appendChild(legend);
     question.choices.forEach((choice, ci) => {
       const label = document.createElement("label");
@@ -257,7 +294,7 @@ function openQuizModal() {
       radio.name = "quiz-" + qi;
       radio.value = String(ci);
       if (ci === 0) radio.required = true;
-      label.append(radio, document.createTextNode(" " + choice.label));
+      label.append(radio, document.createTextNode(" " + t(choice.key)));
       fs.appendChild(label);
     });
     form.appendChild(fs);
@@ -266,10 +303,10 @@ function openQuizModal() {
   const btnRow = el("div", "modal-btn-row");
   const submit = el("button", "btn");
   submit.type = "submit";
-  submit.textContent = "See my matches";
+  submit.textContent = t("patron.submit");
   const cancel = el("button", "btn secondary");
   cancel.type = "button";
-  cancel.textContent = "Cancel";
+  cancel.textContent = t("common.cancel");
   btnRow.append(submit, cancel);
   form.appendChild(btnRow);
   modal.appendChild(form);
@@ -303,12 +340,13 @@ function openQuizModal() {
 }
 
 function renderPatronResults(persona) {
+  lastPersona = persona;
   const ranked = patronMatch(bundle, persona);
   const list = $("patron-results");
   list.textContent = "";
 
   const head = el("p", "");
-  head.innerHTML = "<strong>Persona:</strong> " + escapeHtml(persona.archetype) +
+  head.innerHTML = "<strong>" + escapeHtml(t("patron.persona")) + "</strong> " + escapeHtml(persona.archetype) +
     " (" + Object.entries(persona.weights).map(([k, v]) => k + " " + v).join(", ") + ")";
   list.appendChild(head);
 
@@ -318,14 +356,14 @@ function renderPatronResults(persona) {
     const li = document.createElement("li");
     const link = document.createElement("a");
     link.href = "campaign.html#p=" + encodeProfileBase64Url(pet);
-    link.textContent = pet.name + " — $" + row.weekly_amount + "/week";
+    link.textContent = pet.name + " — " + t("patron.weekly", { n: "$" + row.weekly_amount });
     const reason = el("span", "muted");
     reason.textContent = " · " + row.fit_reason;
     li.append(link, reason);
     ol.appendChild(li);
   }
   list.appendChild(ol);
-  $("patron-quiz-btn").textContent = "Retake the quiz";
+  $("patron-quiz-btn").textContent = t("patron.retake");
 }
 
 // ---------------- safety panel + bot burst ----------------
@@ -333,9 +371,9 @@ function renderPatronResults(persona) {
 function wireBotBurstButton() {
   $("bot-burst-btn").addEventListener("click", () => {
     // Deterministic per click index: same sequence of bursts every page load.
-    const startTs = Date.UTC(2026, 0, 1, 18, 30, 0) + burstCount * 60_000;
-    trafficEvents = trafficEvents.concat(makeBotBurst("s-burst-demo", startTs, 12));
-    burstCount++;
+    const startTs = Date.UTC(2026, 0, 1, 18, 30, 0) + burstHistory.length * 60_000;
+    burstHistory.push({ startTs });
+    rebuildTraffic();
     renderSafetyPanel(trafficEvents, $("safety-panel"));
   });
 }

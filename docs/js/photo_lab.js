@@ -7,6 +7,7 @@
 // (tools/check_site.mjs exercises these functions directly).
 
 import { FIXTURE_PETS, hashString } from "./data.js";
+import { t } from "./i18n.js";
 import { scoreUrgency } from "./mock_inference.js";
 
 // Real Pawpularity composition columns (petfinder-pawpularity-score), dataset order,
@@ -55,24 +56,24 @@ export const FLAG_WEIGHTS = Object.freeze({
 const TIP_WEIGHT_THRESHOLD = 5;
 
 const FLAG_TIPS = Object.freeze({
-  "Subject Focus": "Recapture with the pet's eyes tack-sharp — subject focus is the heaviest positive signal in the flag table.",
-  Eyes: "Get eye contact: photos where the animal looks into the lens rate markedly higher.",
-  Face: "Show the full face unobstructed; partial-face shots underperform consistently.",
-  Near: "Move the camera closer — near-frame shots put the pet, not the background, front and center.",
-  Action: "Add one candid action moment (play, stride); static posed frames read flat.",
-  Accessory: "Keep accessories minimal — a distracting collar or prop pulls attention off the face.",
-  Group: "Feature a single subject; group shots split donor attention and score lower.",
-  Collage: "Use single photos, not collages — multi-panel images read as filler and score worse.",
-  Human: "Keep hands and people out of frame where possible; they distract from the pet.",
-  Occlusion: "Remove obstructions (bars, blankets, shadows) covering the pet's body or face.",
-  Info: "Strip overlaid text and watermarks — clean frames photograph better for appeal.",
-  Blur: "Replace any blurry frame — motion blur is the single heaviest penalty in the flag table.",
+  "Subject Focus": "photo.tip.subject_focus",
+  Eyes: "photo.tip.eyes",
+  Face: "photo.tip.face",
+  Near: "photo.tip.near",
+  Action: "photo.tip.action",
+  Accessory: "photo.tip.accessory",
+  Group: "photo.tip.group",
+  Collage: "photo.tip.collage",
+  Human: "photo.tip.human",
+  Occlusion: "photo.tip.occlusion",
+  Info: "photo.tip.info",
+  Blur: "photo.tip.blur",
 });
 
 const FILLER_TIPS = Object.freeze([
-  "Add a mid-day photo update each week to refresh the campaign.",
-  "Name the exact expense the funds cover (for example 'Luna's dental surgery').",
-  "Lead with the pet's name in the first sentence of the story.",
+  "photo.filler.weekly",
+  "photo.filler.expense",
+  "photo.filler.name",
 ]);
 
 const EMPTY_BUNDLE = Object.freeze({ format: "gbdt-v1", version: "photo-lab-mock" });
@@ -151,15 +152,15 @@ function baseAppeal(profile) {
 
 function pickTips(states) {
   const tips = [];
-  const pushTip = (t) => {
-    if (tips.length < 3 && !tips.includes(t)) tips.push(t);
+  const pushTip = (tip) => {
+    if (tips.length < 3 && !tips.includes(tip)) tips.push(tip);
   };
   for (const flag of PHOTO_FLAGS) {
     if (Math.abs(FLAG_WEIGHTS[flag]) < TIP_WEIGHT_THRESHOLD) continue; // threshold on weight
     const bad = FLAG_WEIGHTS[flag] > 0 ? states[flag] === 0 : states[flag] === 1;
-    if (bad) pushTip(FLAG_TIPS[flag]);
+    if (bad) pushTip(t(FLAG_TIPS[flag]));
   }
-  for (const t of FILLER_TIPS) pushTip(t);
+  for (const key of FILLER_TIPS) pushTip(t(key));
   return tips.slice(0, 3);
 }
 
@@ -177,11 +178,11 @@ const PET_VECTORS = Object.freeze({
   nibbles: { social: 0.5, causal: 0.6, recurring: 0.35, oneoff: 0.65 },
 });
 
-const DIM_PHRASE = Object.freeze({
-  social: "highly shareable, feel-good profile",
-  causal: "transparent care-cost story with clear outcomes",
-  recurring: "steady companion suited to weekly micro-sponsorship",
-  oneoff: "charisma that converts impulse giving",
+const DIM_PHRASE_KEY = Object.freeze({
+  social: "patron.phrase.social",
+  causal: "patron.phrase.causal",
+  recurring: "patron.phrase.recurring",
+  oneoff: "patron.phrase.oneoff",
 });
 
 export function patronMatch(bundle, persona) {
@@ -200,9 +201,12 @@ export function patronMatch(bundle, persona) {
       row: {
         pet_id: pet.id,
         weekly_amount: Math.round(2 + 18 * dot), // $2..$20/week — sane micro-sponsorship range
-        fit_reason:
-          "You lean " + persona.archetype + "; " + pet.name + ": " + DIM_PHRASE[topDim] +
-          " (match " + Math.round(dot * 100) + "%).",
+        fit_reason: t("patron.fit", {
+            archetype: persona.archetype,
+            pet: pet.name,
+            phrase: t(DIM_PHRASE_KEY[topDim]),
+            pct: Math.round(dot * 100),
+          }),
       },
     };
   });
@@ -247,7 +251,7 @@ export function triage(profile) {
     return {
       intervention: "fundraise",
       reason_codes: [
-        `high urgency ${u.score.toFixed(2)} >= ${T.fundraiseUrgency} threshold`,
+        t("triage.rc.high_urgency", { u: u.score.toFixed(2), thr: T.fundraiseUrgency }),
         ...u.reasons.slice(0, 2),
       ],
     };
@@ -256,9 +260,9 @@ export function triage(profile) {
     return {
       intervention: "visibility-only",
       reason_codes: [
-        `strong listing (appeal ${a.score} >= ${T.visibilityAppeal})`,
-        `calm urgency (${u.score.toFixed(2)} < ${T.visibilityUrgencyMax})`,
-        "do not spend donor money here — this campaign already converts; a visibility boost costs RM0",
+        t("triage.rc.strong_listing", { a: a.score, thr: T.visibilityAppeal }),
+        t("triage.rc.calm_urgency", { u: u.score.toFixed(2), thr: T.visibilityUrgencyMax }),
+        t("triage.rc.decline"),
       ],
     };
   }
@@ -266,16 +270,16 @@ export function triage(profile) {
     return {
       intervention: "photo-help",
       reason_codes: [
-        `weak listing (appeal ${a.score} < ${T.photoHelpAppeal})`,
-        "fix photos and story first — asking for donor money now would waste attention",
+        t("triage.rc.weak_listing", { a: a.score, thr: T.photoHelpAppeal }),
+        t("triage.rc.fix_first"),
       ],
     };
   }
   return {
     intervention: "fundraise",
     reason_codes: [
-      `moderate urgency ${u.score.toFixed(2)} with adequate listing (appeal ${a.score})`,
-      "standard ask is appropriate",
+      t("triage.rc.moderate", { u: u.score.toFixed(2), a: a.score }),
+      t("triage.rc.standard_ask"),
     ],
   };
 }
@@ -287,52 +291,52 @@ export function triage(profile) {
 // ---------------------------------------------------------------------------
 export const QUIZ_QUESTIONS = Object.freeze([
   {
-    q: "How do you usually find causes to support?",
+    qKey: "patron.q1",
     choices: [
-      { label: "Friends and social feeds share them with me", dims: { social: 2 } },
-      { label: "I research the cause and its impact myself", dims: { causal: 2 } },
-      { label: "A few organizations I follow year after year", dims: { recurring: 2 } },
+      { key: "patron.q1c1", dims: { social: 2 } },
+      { key: "patron.q1c2", dims: { causal: 2 } },
+      { key: "patron.q1c3", dims: { recurring: 2 } },
     ],
   },
   {
-    q: "Your ideal giving rhythm is...",
+    qKey: "patron.q2",
     choices: [
-      { label: "One-off gifts when something moves me", dims: { oneoff: 2 } },
-      { label: "Small weekly amounts", dims: { recurring: 2 } },
-      { label: "Bigger occasional donations", dims: { oneoff: 1, causal: 1 } },
+      { key: "patron.q2c1", dims: { oneoff: 2 } },
+      { key: "patron.q2c2", dims: { recurring: 2 } },
+      { key: "patron.q2c3", dims: { oneoff: 1, causal: 1 } },
     ],
   },
   {
-    q: "What makes you pledge?",
+    qKey: "patron.q3",
     choices: [
-      { label: "A heart-melting photo I want to share", dims: { social: 2 } },
-      { label: "A concrete expense with a clear outcome", dims: { causal: 2 } },
-      { label: "Trust in an organization I already know", dims: { recurring: 1, causal: 1 } },
+      { key: "patron.q3c1", dims: { social: 2 } },
+      { key: "patron.q3c2", dims: { causal: 2 } },
+      { key: "patron.q3c3", dims: { recurring: 1, causal: 1 } },
     ],
   },
   {
-    q: "How do you feel about subscriptions?",
+    qKey: "patron.q4",
     choices: [
-      { label: "Love them — set and forget", dims: { recurring: 2 } },
-      { label: "Fine for causes I care deeply about", dims: { causal: 1, recurring: 1 } },
-      { label: "I prefer manual control each time", dims: { oneoff: 2 } },
+      { key: "patron.q4c1", dims: { recurring: 2 } },
+      { key: "patron.q4c2", dims: { causal: 1, recurring: 1 } },
+      { key: "patron.q4c3", dims: { oneoff: 2 } },
     ],
   },
   {
-    q: "After donating, you usually...",
+    qKey: "patron.q5",
     choices: [
-      { label: "Share the campaign with friends", dims: { social: 2 } },
-      { label: "Watch the impact report closely", dims: { causal: 2 } },
-      { label: "Come back next month anyway", dims: { recurring: 2 } },
+      { key: "patron.q5c1", dims: { social: 2 } },
+      { key: "patron.q5c2", dims: { causal: 2 } },
+      { key: "patron.q5c3", dims: { recurring: 2 } },
     ],
   },
 ]);
 
-const ARCHETYPE_LABELS = Object.freeze({
-  social: "Social Sharer",
-  causal: "Cause Driver",
-  recurring: "Steady Patron",
-  oneoff: "Occasional Booster",
+const ARCHETYPE_KEY = Object.freeze({
+  social: "patron.arch.social",
+  causal: "patron.arch.causal",
+  recurring: "patron.arch.recurring",
+  oneoff: "patron.arch.oneoff",
 });
 
 export function quizArchetype(answers) {
@@ -358,5 +362,5 @@ export function quizArchetype(answers) {
   const drift = Math.round((1 - PERSONA_DIMENSIONS.reduce((s, d) => s + weights[d], 0)) * 100) / 100;
   weights[top] = Math.round((weights[top] + drift) * 100) / 100;
 
-  return { archetype: ARCHETYPE_LABELS[top], weights };
+  return { archetype: t(ARCHETYPE_KEY[top]), weights };
 }

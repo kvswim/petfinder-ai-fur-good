@@ -195,6 +195,19 @@ svg.sparkline { width: 100%; max-width: 22rem; height: auto; margin: 0.5rem 0; d
 .modal-btn-row { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
 .safety-card p { margin-top: 0; }
 
+/* Language toggle (EN | BM) injected into [data-lang-toggle] hosts */
+.lang-slot { display: inline-flex; align-items: center; margin-left: auto; }
+header.site .lang-slot { margin-left: auto; }
+.lang-toggle { display: inline-flex; gap: 0.25rem; }
+.lang-btn {
+  font: inherit; font-size: 0.8rem; font-weight: 700;
+  color: #fff; background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.7); border-radius: 6px;
+  padding: 0.1rem 0.5rem; cursor: pointer; line-height: 1.4;
+}
+.lang-btn[aria-pressed="true"] { background: #fff; color: var(--brand); border-color: #fff; }
+.lang-btn:hover { filter: brightness(1.1); }
+
 footer.site { padding: 1.5rem 1rem; text-align: center; color: var(--ink-soft); font-size: 0.85rem; }
 
 @media (min-width: 40rem) {

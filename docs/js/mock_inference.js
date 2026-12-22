@@ -10,6 +10,7 @@
 // USE_MOCK flag in app.js — do not change these signatures here.
 
 import { hashString } from "./data.js";
+import { t } from "./i18n.js";
 
 export const BUNDLE_FORMAT = "gbdt-v1";
 
@@ -42,30 +43,30 @@ export function scoreUrgency(bundle, profile) {
 
   if (age >= 8) {
     score += 0.25;
-    reasons.push("Senior pet (8+ years): longer average length of stay.");
+    reasons.push(t("urgency.reason.senior"));
   } else if (age <= 1) {
     score += 0.15;
-    reasons.push("Very young pet: high veterinary and feeding costs soon.");
+    reasons.push(t("urgency.reason.young"));
   } else if (age >= 6) {
     score += 0.08;
-    reasons.push("Adult pet past prime adoption age.");
+    reasons.push(t("urgency.reason.adult"));
   }
 
   if (descLen < 40) {
     score += 0.15;
-    reasons.push("Very short listing description — lower donor engagement expected.");
+    reasons.push(t("urgency.reason.short_desc"));
   } else if (descLen >= 200) {
     score -= 0.08;
-    reasons.push("Detailed story already helps adoption odds.");
+    reasons.push(t("urgency.reason.detailed"));
   }
 
   const species = String(profile.species || "").toLowerCase();
   if (species === "other") {
     score += 0.1;
-    reasons.push("Exotic/smaller pets get fewer inquiries at most shelters.");
+    reasons.push(t("urgency.reason.exotic"));
   } else if (species === "cat") {
     score += 0.05;
-    reasons.push("Cats typically wait longer than dogs in intake pools.");
+    reasons.push(t("urgency.reason.cats"));
   }
 
   // Tiny deterministic jitter from the profile id so profiles differ slightly.
@@ -93,29 +94,29 @@ export function scoreAppeal(bundle, profile) {
   if (String(profile.breed || "").length > 0) score += 4;
 
   const tips = [];
-  const pushTip = (t) => {
-    if (tips.length < 3 && !tips.includes(t)) tips.push(t);
+  const pushTip = (tip) => {
+    if (tips.length < 3 && !tips.includes(tip)) tips.push(tip);
   };
 
   if (desc.length < 120) {
-    pushTip("Add 2-3 more sentences about personality and daily routine — stories raise engagement.");
+    pushTip(t("appeal.tip.story"));
   }
   if (!profile.photo) {
-    pushTip("Upload a clear, well-lit photo; listings without photos get far fewer clicks.");
+    pushTip(t("appeal.tip.photo"));
   }
   if (colors.length < 2) {
-    pushTip("List coat colors so donors can filter and match better.");
+    pushTip(t("appeal.tip.colors"));
   }
   if ((Number(profile.age_years) || 0) >= 8) {
-    pushTip("Mention senior-care needs up front to attract experienced adopters.");
+    pushTip(t("appeal.tip.senior"));
   }
   // Fill any remaining slots with generic-but-rule-ordered tips.
   const filler = [
-    "Post a mid-day photo update each week to refresh the campaign.",
-    "Name the specific expense the funds cover (e.g., 'Luna's dental surgery').",
-    "Reply to every comment within 24 hours — responsiveness correlates with pledges.",
+    t("appeal.filler.weekly"),
+    t("appeal.filler.expense"),
+    t("appeal.filler.comments"),
   ];
-  for (const t of filler) pushTip(t);
+  for (const tip of filler) pushTip(tip);
 
   return { score: Math.round(clamp(score, 0, 100)), tips: tips.slice(0, 3) };
 }

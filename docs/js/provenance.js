@@ -1,4 +1,6 @@
 // Provenance badges + humility panel (Revision 2 differentiators B & G1).
+
+import { t } from "./i18n.js";
 // Badges cite the loaded manifest's per-model "pedigree" object; the humility
 // panel renders the manifest's "blind_spots" strings. DOM-safe in Node: all
 // rendering functions guard on `document`.
@@ -22,8 +24,8 @@ export function renderProvenanceBadge(el, pedigree) {
 
   if (missing.length) {
     badge.classList.add("prov-missing");
-    badge.title = "Provenance unavailable: missing " + missing.join(", ");
-    badge.textContent = "provenance?";
+    badge.title = t("prov.badge_missing") + ": " + missing.join(", ");
+    badge.textContent = t("prov.badge_missing");
     el.appendChild(badge);
     return badge.textContent;
   }
@@ -31,11 +33,11 @@ export function renderProvenanceBadge(el, pedigree) {
   const short = `${pedigree.primary_metric} ${pedigree.value} · ${pedigree.trust_tier}`;
   badge.textContent = "ⓘ " + short;
   badge.title =
-    `dataset: ${pedigree.dataset}\n` +
-    `rows: ${pedigree.rows}\n` +
-    `cv scheme: ${pedigree.cv_scheme}\n` +
-    `${pedigree.primary_metric}: ${pedigree.value}\n` +
-    `trust tier: ${pedigree.trust_tier}`;
+    t("prov.lbl_dataset") + ": " + pedigree.dataset + "\n" +
+    t("prov.lbl_rows") + ": " + pedigree.rows + "\n" +
+    t("prov.lbl_cv") + ": " + pedigree.cv_scheme + "\n" +
+    pedigree.primary_metric + ": " + pedigree.value + "\n" +
+    t("prov.lbl_tier") + ": " + pedigree.trust_tier;
   el.appendChild(badge);
   return badge.textContent;
 }
@@ -59,13 +61,13 @@ export function renderHumilityPanel(el, manifest) {
   el.textContent = "";
 
   const h2 = document.createElement("h2");
-  h2.textContent = "Model humility — known blind spots";
+  h2.textContent = t("prov.humility_title");
   el.appendChild(h2);
 
   if (!spots.length) {
     const p = document.createElement("p");
     p.className = "muted";
-    p.textContent = "No blind-spot statistics shipped with this manifest yet.";
+    p.textContent = t("prov.humility_empty");
     el.appendChild(p);
     return;
   }
@@ -79,7 +81,7 @@ export function renderHumilityPanel(el, manifest) {
   el.appendChild(ul);
   const note = document.createElement("p");
   note.className = "muted";
-  note.innerHTML = "<small>Reported honestly per plan section 5 trust-tier rules; worst-miss numbers come from training metrics JSON.</small>";
+  note.textContent = t("prov.humility_note");
   el.appendChild(note);
 }
 

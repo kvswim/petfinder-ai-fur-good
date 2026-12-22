@@ -6,6 +6,7 @@ import { readProfileFromLocation, hashString } from "./data.js";
 import { loadBundle, scoreAppeal, recommendTiers } from "./app.js";
 import { recordPledge, totalForPet, getStreak } from "./donors.js";
 import { openCheckoutModal } from "./checkout.js";
+import { t, onLangChange } from "./i18n.js";
 
 const GOAL = 1500; // demo campaign goal in USD
 const $ = (id) => document.getElementById(id);
@@ -27,14 +28,19 @@ function currentRaised() {
 function pledgeNote() {
   const local = totalForPet(profile.id);
   return local > 0
-    ? "includes $" + local + " pledged from this browser"
-    : "seeded from campaign hash; pledges from this browser add live";
+    ? t("camp.note_local", { n: local })
+    : t("camp.note_seeded");
 }
 
 // ---- Page init ----
 
 async function init() {
   profile = readProfileFromLocation(window.location);
+  // Language switch re-renders whichever state is active.
+  onLangChange(() => {
+    if (profile) renderCampaign();
+    else renderEmptyState();
+  });
   if (!profile) {
     renderEmptyState();
     return;
@@ -46,12 +52,11 @@ async function init() {
 function renderEmptyState() {
   const root = $("campaign-root");
   root.hidden = false;
+  // camp.empty_body is a trusted dictionary value (only our own links inside).
   root.innerHTML =
     '<div class="card empty-state">' +
-    "<h1>No campaign loaded</h1>" +
-    "<p>This page shows a pet's fundraising campaign. Create one from the " +
-    '<a href="dashboard.html">rescuer dashboard</a>, or go back to the ' +
-    '<a href="index.html">landing page</a>.</p>' +
+    "<h1>" + escapeHtml(t("camp.empty_title")) + "</h1>" +
+    "<p>" + t("camp.empty_body") + "</p>" +
     "</div>";
 }
 
@@ -88,11 +93,11 @@ function buildStoryCard() {
 
   const col2 = el("div", "");
   const h1 = document.createElement("h1");
-  h1.textContent = profile.name || "Unnamed pet";
+  h1.textContent = profile.name || t("camp.unnamed");
   const metaP = el("p", "muted");
   metaP.textContent =
-    [profile.species, profile.breed].filter(Boolean).join(" · ") +
-    (profile.age_years != null ? " · " + profile.age_years + " yr" : "");
+    [speciesLabel(profile.species), profile.breed].filter(Boolean).join(" · ") +
+    (profile.age_years != null ? " · " + t("camp.age", { n: profile.age_years }) : "");
   const descP = el("p", "");
   descP.textContent = profile.description || "";
   col2.append(h1, metaP, descP);
@@ -101,13 +106,20 @@ function buildStoryCard() {
   return card;
 }
 
+// Species machine value -> localized display label (falls back to the raw value).
+function speciesLabel(sp) {
+  const key = "species." + String(sp).toLowerCase();
+  const label = t(key);
+  return label === key ? String(sp) : label;
+}
+
 function buildPhotoHealthCard(appeal) {
-  const tips = appeal.tips.slice(0, 3).map((t) => "<li>" + escapeHtml(t) + "</li>").join("");
+  const tips = appeal.tips.slice(0, 3).map((tip) => "<li>" + escapeHtml(tip) + "</li>").join("");
   const card = el("section", "card");
   card.innerHTML =
-    "<h2>Photo health &amp; listing quality</h2>" +
-    '<div class="score-row"><span class="score-big">' + appeal.score + '</span><span class="muted">appeal score, out of 100</span></div>' +
-    '<p><strong>3 tips to improve this campaign:</strong></p><ol class="tips-list">' + tips + "</ol>";
+    "<h2>" + escapeHtml(t("camp.ph_title")) + "</h2>" +
+    '<div class="score-row"><span class="score-big">' + appeal.score + '</span><span class="muted">' + escapeHtml(t("camp.ph_sub")) + "</span></div>" +
+    "<p><strong>" + escapeHtml(t("camp.ph_tips")) + '</strong></p><ol class="tips-list">' + tips + "</ol>";
   return card;
 }
 
@@ -116,11 +128,11 @@ function buildProgressCard() {
   const pct = Math.min(100, (raised / GOAL) * 100);
   const card = el("section", "card");
   card.innerHTML =
-    "<h2>Campaign progress</h2>" +
+    "<h2>" + escapeHtml(t("camp.progress_title")) + "</h2>" +
     '<div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="' + GOAL +
-    '" aria-valuenow="' + raised + '" aria-label="Funds raised">' +
+    '" aria-valuenow="' + raised + '" aria-label="' + escapeHtml(t("camp.aria_raised")) + '">' +
     '<div class="progress-fill" style="width:0%"></div></div>' +
-    '<p><strong id="raised-label">$' + raised + "</strong> of $" + GOAL + " goal · " +
+    "<p><strong id=\"raised-label\">$" + raised + "</strong> " + escapeHtml(t("camp.raised", { goal: GOAL })) +
     '<span id="pledge-note">' + escapeHtml(pledgeNote()) + "</span></p>" +
     '<p class="muted" id="streak-line"></p>';
   requestAnimationFrame(() => {
@@ -134,13 +146,13 @@ function buildShareRow() {
   const p = el("p", "");
   const btn = el("button", "btn secondary");
   btn.type = "button";
-  btn.textContent = "Share this campaign (copy link)";
+  btn.textContent = t("camp.share");
   btn.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(window.location.href);
-      btn.textContent = "Link copied to clipboard!";
+      btn.textContent = t("camp.copied");
     } catch {
-      btn.textContent = "Copy failed — share this URL: " + window.location.href;
+      btn.textContent = t("camp.copy_failed", { url: window.location.href });
     }
   });
   p.appendChild(btn);
@@ -150,30 +162,33 @@ function buildShareRow() {
 function buildTiersCard(ranked) {
   const card = el("section", "card");
   const h2 = document.createElement("h2");
-  h2.textContent = "Ways to help (ranked by predicted likelihood)";
+  h2.textContent = t("camp.tiers_title");
   card.appendChild(h2);
 
   const wrap = el("div", "tier-buttons");
-  for (const t of ranked) {
+  for (const tier of ranked) {
     const b = el("button", "btn tier-btn");
     b.type = "button";
     const strong = document.createElement("strong");
-    strong.textContent = "$" + t.amount + " · " + t.tier_label;
+    strong.textContent = "$" + tier.amount + " · " + tier.tier_label;
     b.appendChild(strong);
-    if (t.recommended) {
+    if (tier.recommended) {
       const badge = el("span", "badge");
-      badge.textContent = "recommended";
+      badge.textContent = t("common.recommended");
       b.appendChild(document.createTextNode(" "));
       b.appendChild(badge);
     }
     const small = el("small", "");
-    small.textContent =
-      "~" + Math.round(t.p_donate * 100) + "% likely to pledge · funds $" + t.range[0] + "–$" + t.range[1];
+    small.textContent = t("camp.tier_meta", {
+      p: Math.round(tier.p_donate * 100),
+      lo: tier.range[0],
+      hi: tier.range[1],
+    });
     b.appendChild(small);
     b.addEventListener("click", () => {
       openCheckoutModal({
         petName: profile.name,
-        tier: { tier_label: t.tier_label, amount: t.amount },
+        tier: { tier_label: tier.tier_label, amount: tier.amount },
         onPaid: handlePaid,
       });
     });
@@ -205,9 +220,10 @@ function handlePaid(amount) {
   const line = $("streak-line");
   if (line) {
     const streak = getStreak(row.donorId);
-    line.textContent =
-      "Thanks! You are donor " + row.donorId + " — giving streak: " + streak +
-      " day" + (streak === 1 ? "" : "s") + ". Come back tomorrow to keep it alive.";
+    line.textContent = t(streak === 1 ? "camp.streak_one" : "camp.streak_many", {
+      id: row.donorId,
+      n: streak,
+    });
   }
 }
 
