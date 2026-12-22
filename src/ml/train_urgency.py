@@ -168,20 +168,21 @@ def build_spec_from_df(df: pd.DataFrame) -> dict:
 def make_cv(df: pd.DataFrame, y: np.ndarray):
     """StratifiedGroupKFold by RescuerID when viable; else shuffled KFold."""
     if "group_column" in _CURRENT_SPEC and _CURRENT_SPEC["group_column"] in df.columns:
-        groups = df[_CURRENT_SPEC["group_column"]]
+        groups = df[_CURRENT_SPEC["group_column"]].to_numpy()
         splitter = StratifiedGroupKFold(n_splits=N_FOLDS, shuffle=True, random_state=SEED)
         kind = f"StratifiedGroupKFold(n_splits={N_FOLDS}, shuffle=True, random_state={SEED}) grouped by {_CURRENT_SPEC['group_column']}"
     else:
+        groups = None
         splitter = KFold(n_splits=N_FOLDS, shuffle=True, random_state=SEED)
         kind = f"KFold(n_splits={N_FOLDS}, shuffle=True, random_state={SEED})"
-    return splitter.split(df, y), kind
+    return list(splitter.split(df, y, groups)), kind
 
 
 _CURRENT_SPEC: dict = {}
 
 
-def train_fold(X: np.ndarray, y: np.ndarray):
-    ds = lgb.Dataset(X, label=y, feature_name=None, free_raw_data=False)
+def train_fold(X: np.ndarray, y: np.ndarray, feature_names: list[str]):
+    ds = lgb.Dataset(X, label=y, feature_name=feature_names, free_raw_data=False)
     return lgb.train(LGB_PARAMS, ds, num_boost_round=N_ROUND)
 
 
@@ -285,7 +286,7 @@ def main() -> int:
     fold_aucs: list[float] = []
     fold_models_text: list[str] = []
     for k, (tr_i, va_i) in enumerate(splits):
-        model = train_fold(X[tr_i], y[tr_i])
+        model = train_fold(X[tr_i], y[tr_i], spec["feature_names"])
         p = model.predict(X[va_i])  # binary objective -> probability
         oof[va_i] = p
         auc_k = float(roc_auc_score(y[va_i], p)) if len(np.unique(y[va_i])) > 1 else float("nan")
@@ -318,7 +319,7 @@ def main() -> int:
     }
 
     # --- final refit on all training rows (parity rows untouched) ---
-    final_model = train_fold(X, y)
+    final_model = train_fold(X, y, spec["feature_names"])
     model_path = out_dir / f"m1{tag}_model.txt"
     # Byte-exact write: LightGBM's parser rejects CRLF-mangled model text.
     model_path.write_bytes(final_model.model_to_string().encode("utf-8"))
@@ -327,14 +328,17 @@ def main() -> int:
     imp = final_model.feature_importance("gain")
     imp_cnt = final_model.feature_importance("split")
     names = spec["feature_names"]
-    importances = sorted(
+    importance_items = sorted(
         ({"feature": n_, "gain": float(g), "splits": int(c)}
          for n_, g, c in zip(names, imp, imp_cnt)),
         key=lambda d: -d["gain"],
     )
 
     # --- error analysis slices ---
+
     err = {
+        "trust_tier": "random-holdout",
+        "note": "computed on out-of-fold predictions; parity rows excluded",
         "confusion_at_0.5": {
             "tn": int(((oof < 0.5) & (y == 0)).sum()), "fp": int(((oof >= 0.5) & (y == 0)).sum()),
             "fn": int(((oof < 0.5) & (y == 1)).sum()), "tp": int(((oof >= 0.5) & (y == 1)).sum()),
@@ -356,7 +360,8 @@ def main() -> int:
             "n_training_rows_used": int(len(y)),
             "data": data_info,
         },
-        "target": spec["target"],
+        "target": {**spec["target"], "trust_tier": "in-sample",
+                   "note": "dataset-level description, not a performance claim"},
         "cv": {
             "splitter": splitter_kind,
             "trust_tier": "random-holdout",
@@ -375,7 +380,11 @@ def main() -> int:
         },
         "baselines": baselines,
         "model_params": {**LGB_PARAMS, "n_estimators": N_ROUND, "early_stopping": False},
-        "feature_importances_gain": importances,
+        "feature_importances_gain": {
+            "trust_tier": "in-sample",
+            "note": "gain from the final full-data refit (the shipped model); descriptive, not a holdout claim",
+            "items": importance_items,
+        },
         "error_analysis": err,
         "artifacts": {
             "model_text": model_path.relative_to(REPO).as_posix(),

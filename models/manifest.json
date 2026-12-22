@@ -1,0 +1,36 @@
+{
+  "format_version": 1,
+  "models": {
+    "m1_urgency": {
+      "file": "models/m1_urgency.json",
+      "sha256": "327a397944386e9cd7a3b0234bfe39d27ccdd738da240a62f92391ea329d4fb9",
+      "size_bytes": 749842,
+      "reference_model_file": "models/m1_urgency.lgb.txt",
+      "reference_sha256": "a03d725f7f608ad464fc3cb55e69b5fcd9f405430ebf361dc74c869a915f6035",
+      "task": "binary",
+      "objective_link": "sigmoid",
+      "n_features": 19,
+      "trained_at_utc": "2026-12-22T03:13:15+00:00",
+      "training_script": "src/ml/train_urgency.py",
+      "cv_metrics_summary": {
+        "oof_roc_auc": 0.6851011978887314,
+        "fold_aucs": [
+          0.713848,
+          0.673495,
+          0.677625,
+          0.669788,
+          0.69359
+        ],
+        "trust_tier": "random-holdout",
+        "n_rows": 12993,
+        "subsampled": null
+      },
+      "parity": {
+        "rows_csv": "out/m1_parity_rows.csv",
+        "spec": "out/m1_feature_spec.json",
+        "seed": 42
+      }
+    }
+  },
+  "updated_at_utc": "2026-12-22T03:13:15+00:00"
+}

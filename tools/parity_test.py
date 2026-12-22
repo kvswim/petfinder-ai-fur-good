@@ -64,12 +64,25 @@ def sanitize(obj):
 def py_encode_rows(rows: list[dict], spec: dict) -> np.ndarray:
     """Cell-by-cell encoding through the shared reference encoder."""
     arr = np.full((len(rows), len(spec["feature_names"])), np.nan, dtype=np.float64)
-    fmap = {f["name"]: (f["kind"], f.get("map")) for f in spec["features"]}
+    fmap = {f["name"]: (f["kind"], f.get("map"), f.get("impute")) for f in spec["features"]}
     for i, profile in enumerate(rows):
         for j, name in enumerate(spec["feature_names"]):
-            kind, m = fmap[name]
-            arr[i, j] = encode_value(profile.get(name), kind, m)
+            kind, m, impute = fmap[name]
+            arr[i, j] = encode_value(profile.get(name), kind, m, impute)
     return arr
+
+
+def inject_missing(rows: list[dict], spec: dict, fraction: float, seed: int) -> list[dict]:
+    """Blank random cells (set to None) to exercise the frozen missingness policy."""
+    rng = np.random.default_rng(seed)
+    out = []
+    for profile in rows:
+        p2 = dict(profile)
+        for f in spec["features"]:
+            if rng.random() < fraction:
+                p2[f["source_column"]] = None
+        out.append(p2)
+    return out
 
 
 def run_node_harness(model_path: Path, rows_path: Path, workdir: Path) -> list[float]:
@@ -91,7 +104,8 @@ def run_node_harness(model_path: Path, rows_path: Path, workdir: Path) -> list[f
 
 
 def check_model(entry: dict, models_dir: Path, spec_path: Path, n: int,
-                seed: int, tol: float, workdir: Path) -> dict:
+                seed: int, tol: float, workdir: Path,
+                inject_fraction: float = 0.0) -> dict:
     name = entry["model_name"] if "model_name" in entry else Path(entry["file"]).stem
     model_path = REPO / entry["file"]
     ref_path = REPO / entry.get("reference_model_file", f"models/{name}.lgb.txt")
@@ -104,35 +118,48 @@ def check_model(entry: dict, models_dir: Path, spec_path: Path, n: int,
     rows = sanitize(json.loads(df.to_json(orient="records")))
 
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
-    x_py = py_encode_rows(rows, spec)
-
     booster = lgb.Booster(model_file=str(ref_path))
     ref_names = list(booster.feature_name())
     if ref_names != spec["feature_names"]:
         raise RuntimeError(f"{name}: reference booster features != spec order")
-    py_raw = booster.predict(x_py, raw_score=True)
 
-    with tempfile.TemporaryDirectory(dir=workdir) as td:
-        rows_path = Path(td) / "rows.json"
-        rows_path.write_text(json.dumps(sanitize(rows)), encoding="utf-8")
-        node_raw = np.asarray(run_node_harness(model_path, rows_path, workdir),
-                              dtype=np.float64)
+    passes = {"clean": rows}
+    if inject_fraction > 0:
+        passes["injected"] = sanitize(inject_missing(rows, spec, inject_fraction, seed + 1))
 
-    if node_raw.shape != py_raw.shape:
-        raise RuntimeError(f"{name}: shape mismatch {node_raw.shape} vs {py_raw.shape}")
-    diff = np.abs(node_raw - py_raw)
-    max_diff = float(np.max(diff)) if diff.size else 0.0
-    n_nan_mismatch = int(np.sum(np.isnan(py_raw) != np.isnan(node_raw)))
-    ok = (max_diff < tol) and n_nan_mismatch == 0 and np.all(np.isfinite(py_raw))
-    return {
+    result = {
         "model": name,
         "rows_checked": int(len(rows)),
         "rows_source": entry["parity"]["rows_csv"],
         "seed": seed,
-        "max_abs_diff": max_diff,
-        "nan_routing_mismatches": n_nan_mismatch,
-        "pass": bool(ok),
+        "passes": {},
+        "pass": True,
     }
+    with tempfile.TemporaryDirectory(dir=workdir) as td:
+        for pass_name, pass_rows in passes.items():
+            x_py = py_encode_rows(pass_rows, spec)
+            py_raw = booster.predict(x_py, raw_score=True)
+            rows_path = Path(td) / f"rows_{pass_name}.json"
+            rows_path.write_text(json.dumps(sanitize(pass_rows)), encoding="utf-8")
+            node_raw = np.asarray(run_node_harness(model_path, rows_path, workdir),
+                                  dtype=np.float64)
+            if node_raw.shape != py_raw.shape:
+                raise RuntimeError(f"{name}: shape mismatch {node_raw.shape} vs {py_raw.shape}")
+            diff = np.abs(node_raw - py_raw)
+            max_diff = float(np.max(diff)) if diff.size else 0.0
+            n_nan_mismatch = int(np.sum(np.isnan(py_raw) != np.isnan(node_raw)))
+            ok = (max_diff < tol) and n_nan_mismatch == 0 and np.all(np.isfinite(py_raw))
+            result["passes"][pass_name] = {
+                "max_abs_diff": max_diff,
+                "nan_routing_mismatches": n_nan_mismatch,
+                "pass": bool(ok),
+            }
+            result["pass"] &= bool(ok)
+    # headline numbers = clean pass (or injected when that is the only one)
+    headline = result["passes"].get("clean") or next(iter(result["passes"].values()))
+    result["max_abs_diff"] = headline["max_abs_diff"]
+    result["nan_routing_mismatches"] = headline["nan_routing_mismatches"]
+    return result
 
 
 def main() -> int:
@@ -142,6 +169,9 @@ def main() -> int:
     ap.add_argument("--n", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--tol", type=float, default=1e-9)
+    ap.add_argument("--inject-missing", type=float, default=0.2,
+                    help="fraction of cells blanked (set to None) in a second parity "
+                         "pass exercising the median-impute policy; 0 disables")
     args = ap.parse_args()
 
     models_dir = Path(args.models_dir)
@@ -165,24 +195,28 @@ def main() -> int:
         if "parity" not in entry:
             print(f"[skip] {name}: manifest entry has no parity section")
             continue
+        entry_spec = entry["parity"].get("spec")
+        entry_spec_path = REPO / entry_spec if entry_spec else spec_path
         try:
-            res = check_model(entry, models_dir, spec_path, args.n, args.seed,
-                              args.tol, workdir)
+            res = check_model(entry, models_dir, entry_spec_path, args.n, args.seed,
+                              args.tol, workdir, inject_fraction=args.inject_missing)
         except Exception as exc:  # report and fail the gate loudly
             results.append({"model": name, "pass": False, "error": str(exc)})
             continue
         results.append(res)
 
-    print(f"\n{'model':<28} {'rows':>6} {'max_abs_diff':>14} {'nan_mismatches':>15}  verdict")
-    all_ok = True
+    print(f"\n{'model':<24} {'rows':>6} {'clean_diff':>12} {'injected_diff':>15}  verdict")
     for r in results:
         if not r.get("pass"):
-            all_ok = False
-            print(f"{r['model']:<28} {'-':>6} {r.get('error', 'FAIL'):>14} "
-                  f"{'-':>15}  FAIL: {r.get('error', '')}")
+            detail = r.get("error") or {
+                k: v for k, v in r.get("passes", {}).items() if not v["pass"]}
+            print(f"{r['model']:<24} {'-':>6} {'-':>12} {'-':>15}  FAIL: {detail}")
         else:
-            print(f"{r['model']:<28} {r['rows_checked']:>6} {r['max_abs_diff']:>14.3e} "
-                  f"{r['nan_routing_mismatches']:>15}  {'PASS' if r['pass'] else 'FAIL'}")
+            passes = r.get("passes", {})
+            clean = passes.get("clean", {}).get("max_abs_diff")
+            inj = passes.get("injected", {}).get("max_abs_diff")
+            print(f"{r['model']:<24} {r['rows_checked']:>6} "
+                  f"{clean:>12.3e} {(f'{inj:.3e}' if inj is not None else 'n/a'):>15}  PASS")
 
     out_json = {"tolerance": args.tol, "results": results,
                 "all_pass": all(r.get("pass") for r in results) and bool(results)}

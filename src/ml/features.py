@@ -39,10 +39,19 @@ def _to_float(value: Any) -> float:
     return f if math.isfinite(f) else math.nan
 
 
-def encode_value(value: Any, kind: str, feat_map: dict[str, int] | None) -> float:
-    """Encode one raw cell exactly as docs/js/features.js does."""
+def encode_value(value: Any, kind: str, feat_map: dict[str, int] | None,
+                 impute: float | None = None) -> float:
+    """Encode one raw cell exactly as docs/js/features.js does.
+
+    numeric:   float coercion; missing/non-finite/unparseable -> ``impute``
+               when the spec carries a value for this feature, else NaN.
+    categorical: map[str(value)]; miss/None/NaN -> NaN (routes via nan_dir).
+    """
     if kind == "numeric":
-        return _to_float(value)
+        f = _to_float(value)
+        if math.isnan(f):
+            return impute if impute is not None else math.nan
+        return f
     # categorical: look up the string form of the value in the frozen map.
     if value is None or (isinstance(value, float) and math.isnan(value)):
         return math.nan
@@ -62,7 +71,10 @@ def build_feature_spec(
     drop_cols = drop_cols or {}
     features: list[dict[str, Any]] = []
     for col in numeric_cols:
-        features.append({"name": col, "kind": "numeric", "source_column": col, "map": None})
+        med = df[col].median(skipna=True) if col in df.columns else None
+        impute = None if med is None or not np.isfinite(float(med)) else float(med)
+        features.append({"name": col, "kind": "numeric", "source_column": col,
+                         "map": None, "impute": impute})
     for col in categorical_cols:
         uniq = sorted({str(v) for v in df_unique(df[col])})
         features.append({
@@ -70,6 +82,7 @@ def build_feature_spec(
             "kind": "categorical",
             "source_column": col,
             "map": {v: i for i, v in enumerate(uniq)},
+            "impute": None,  # categoricals route misses via nan_dir, never imputed
         })
     return {
         "spec_version": SPEC_VERSION,
@@ -79,9 +92,14 @@ def build_feature_spec(
         "dropped_columns": drop_cols,
         "group_column": None,  # filled by caller (e.g. RescuerID) if used
         "encoding_rules": {
-            "numeric": "float(value); non-finite or unparseable -> NaN",
-            "categorical": "map[str(value)]; absent/NaN -> NaN",
+            "numeric": ("float(value); missing/non-finite/unparseable -> feature's "
+                        "'impute' value (training median) when present, else NaN"),
+            "categorical": "map[str(value)]; absent/NaN/unmapped -> NaN (routes via nan_dir)",
         },
+        "missing_policy": ("numeric features never reach the trees as NaN: a missing or "
+                           "unparseable cell is replaced by the frozen training median in "
+                           "'impute'. Categorical misses encode to NaN and LightGBM routes "
+                           "them via each node's learned default direction (nan_dir)."),
     }
 
 
@@ -100,12 +118,18 @@ def encode_frame(df: pd.DataFrame, spec: dict[str, Any]) -> np.ndarray:
     out = np.full((n, len(spec["feature_names"])), np.nan, dtype=np.float64)
     for j, feat in enumerate(spec["features"]):
         src = feat["source_column"]
+        impute = feat.get("impute")
         if src not in df.columns:
-            continue  # column absent -> stays NaN for every row
+            if impute is not None:
+                out[:, j] = impute  # absent column -> frozen median for every row
+            continue  # else stays NaN
         col = df[src]
         if feat["kind"] == "numeric":
-            out[:, j] = pd.to_numeric(col, errors="coerce").to_numpy(dtype=np.float64)
-            out[~np.isfinite(out[:, j])] = np.nan
+            vals = pd.to_numeric(col, errors="coerce").to_numpy(dtype=np.float64).copy()
+            vals[~np.isfinite(vals)] = np.nan
+            if impute is not None:
+                vals = np.where(np.isnan(vals), impute, vals)
+            out[:, j] = vals
         else:
             fmap = feat["map"]
             vals = col.map(lambda v: encode_value(v, "categorical", fmap))

@@ -24,9 +24,9 @@ function encodeCategorical(value, map) {
   return code === undefined ? NaN : code;
 }
 
-// Normalize either a model JSON ({feature_names, categorical_maps}) or a
-// feature spec ({features: [{name, kind, source_column, map}]}) into a list
-// of {name, kind, source, map}.
+// Normalize either a model JSON ({feature_names, categorical_maps,
+// impute_values}) or a feature spec ({features: [{name, kind, source_column,
+// map, impute}]}) into a list of {name, kind, source, map, impute}.
 export function normalizeSpec(specOrModel) {
   if (specOrModel.features) {
     return specOrModel.features.map((f) => ({
@@ -34,12 +34,20 @@ export function normalizeSpec(specOrModel) {
       kind: f.kind,
       source: f.source_column,
       map: f.map || null,
+      impute: f.impute !== undefined ? f.impute : null,
     }));
   }
   const maps = specOrModel.categorical_maps || {};
+  const imputes = specOrModel.impute_values || {};
   return specOrModel.feature_names.map((name) => {
     const map = maps[name];
-    return { name, kind: map ? "categorical" : "numeric", source: name, map: map || null };
+    return {
+      name,
+      kind: map ? "categorical" : "numeric",
+      source: name,
+      map: map || null,
+      impute: imputes[name] !== undefined ? imputes[name] : null,
+    };
   });
 }
 
@@ -55,7 +63,15 @@ export function buildFeatureArray(profile, specOrModel) {
   for (let j = 0; j < feats.length; j++) {
     const f = feats[j];
     const v = profile ? profile[f.source] : undefined;
-    out[j] = f.kind === "numeric" ? toFloat(v) : encodeCategorical(v, f.map);
+    if (f.kind === "numeric") {
+      let x = toFloat(v);
+      // Frozen missingness policy: numeric NaN is replaced by the training
+      // median before it can reach a tree (mirrors src/ml/features.py).
+      if (Number.isNaN(x) && f.impute !== null && f.impute !== undefined) x = f.impute;
+      out[j] = x;
+    } else {
+      out[j] = encodeCategorical(v, f.map);
+    }
   }
   return out;
 }

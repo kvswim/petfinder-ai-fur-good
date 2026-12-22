@@ -25,7 +25,8 @@ ONNX, and byte-exact parity with the Python trainer (Gate G4).
   "init_score": -0.35667494393873245,
   "trees": [ [node, node, ...], ... ],
   "categorical_maps": { "<feature>": { "<raw string value>": <int code> } },
-  "missing_rules": "human-readable note on NaN routing",
+  "impute_values": { "<numeric feature>": <training median or null> },
+  "missing_rules": "human-readable note on the missingness policy",
   "provenance": { "lightgbm_version": "...", "exported_at_utc": "...", ... }
 }
 ```
@@ -58,7 +59,13 @@ prediction (Gate G4, `tools/parity_test.py`) — no loosening allowed.
   `docs/js/features.js` **before** tree evaluation (trees only ever see the
   encoded integers). Unmapped or missing values encode to `NaN` and route via
   `nan_dir`, mirroring `src/ml/features.py`.
-- `missing_rules`: human-readable summary; per-node truth is `nan_dir`.
+- `impute_values`: frozen training medians for numeric features. Missingness
+  policy: a numeric cell that is absent/null/unparseable is replaced by its
+  median **before** encoding, so numeric `NaN` never reaches the trees (this
+  removes any dependence on LightGBM's inference-time NaN behavior for nodes
+  that never saw missing values during training). Categorical misses are not
+  imputed; they encode to `NaN` and follow `nan_dir`.
+- `missing_rules`: human-readable summary of the policy above.
 - Only numeric `<=` splits exist in shipped models (the pipeline label-encodes
   categoricals); the exporter refuses trees containing categorical `==` splits.
 

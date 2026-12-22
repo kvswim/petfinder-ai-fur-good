@@ -113,17 +113,21 @@ def walk_raw_json(trees: list[list[dict]], init_score: float, x: np.ndarray) -> 
 
 
 def probe_rows(n_features: int) -> np.ndarray:
-    """Deterministic probe rows exercising different tree paths.
+    """Deterministic ALL-FINITE probe rows exercising different tree paths.
 
-    Row 0: all NaN (pure default-NaN routing).
-    Row 1: even-indexed features = -1e9 (goes left of any threshold), odd = NaN.
-    Row 2: even-indexed features = +1e9 (goes right of any threshold), odd = NaN.
-    Rows 1 and 2 diverge wherever a split exists on an even-indexed feature,
-    so agreement across all three rows cross-checks comparison AND nan_dir.
+    Row 0: every feature -1e9 (left of any threshold).
+    Row 1: every feature +1e9 (right of any threshold).
+    Row 2: alternating -1e9/+1e9 by index parity.
+    Rows 0/1 vs 2 diverge wherever a split exists on an even-indexed feature,
+    so agreement across all three cross-checks walk structure and comparison
+    direction without relying on NaN routing (the shipped pipeline imputes
+    numeric missingness before encoding, so NaN never reaches the trees).
     """
-    p = np.full((3, n_features), np.nan)
-    p[1, ::2] = -1e9
-    p[2, ::2] = 1e9
+    p = np.empty((3, n_features))
+    p[0, :] = -1e9
+    p[1, :] = 1e9
+    p[2, ::2] = -1e9
+    p[2, 1::2] = 1e9
     return p
 
 
@@ -144,7 +148,8 @@ def empirical_init_score(booster: lgb.Booster, trees: list[list[dict]],
 
 
 def export(booster_path: Path, name: str, spec: dict, out_dir: Path,
-           metrics_path: Path | None, parity_rows_csv: str | None) -> dict:
+           metrics_path: Path | None, parity_rows_csv: str | None,
+           spec_path: Path | None = None) -> dict:
     booster = lgb.Booster(model_file=str(booster_path))
     dumped = booster.dump_model()
 
@@ -163,12 +168,15 @@ def export(booster_path: Path, name: str, spec: dict, out_dir: Path,
     # (raw) on every probe row exactly.
     for px in probe_rows(n_features):
         ref = float(booster.predict(px.reshape(1, -1), raw_score=True)[0])
-        got = walk_raw_json(trees, init_score, px[0])
+        got = walk_raw_json(trees, init_score, px)
         if abs(ref - got) > 1e-9:
             raise RuntimeError(f"tree-walk verification failed on probe: lgb={ref} json={got}")
 
     categorical_maps = {
         f["name"]: dict(f["map"]) for f in spec["features"] if f["kind"] == "categorical"
+    }
+    impute_values = {
+        f["name"]: f.get("impute") for f in spec["features"] if f["kind"] == "numeric"
     }
     objective = str(dumped.get("objective", ""))
     task = "regression" if "regression" in objective else "binary"
@@ -184,10 +192,13 @@ def export(booster_path: Path, name: str, spec: dict, out_dir: Path,
         "init_score": init_score,
         "trees": trees,
         "categorical_maps": categorical_maps,
-        "missing_rules": ("NaN or absent value follows each internal node's nan_dir; "
-                          "absent nan_dir means training never saw NaN for that split and "
-                          "the value is always present at inference. Numeric comparison is "
-                          "value <= threshold -> left child, else right."),
+        "impute_values": impute_values,
+        "missing_rules": ("Numeric features are median-imputed BEFORE tree evaluation using "
+                          "impute_values (frozen training medians), so numeric NaN never "
+                          "reaches the trees. Categorical misses encode to NaN and follow "
+                          "each internal node's nan_dir (LightGBM default direction; verified "
+                          "empirically at export). Comparison rule: value <= threshold -> "
+                          "left child, else right."),
         "provenance": {
             "lightgbm_version": lgb.__version__,
             "exported_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -234,11 +245,17 @@ def export(booster_path: Path, name: str, spec: dict, out_dir: Path,
             "subsampled": m.get("meta", {}).get("subsample"),
         }
 
+    def rel(p: Path) -> str:
+        try:
+            return p.resolve().relative_to(REPO).as_posix()
+        except ValueError:
+            return p.resolve().as_posix()
+
     entry = {
-        "file": f"models/{name}.json",
+        "file": rel(out_dir / f"{name}.json"),
         "sha256": sha256_file(out_dir / f"{name}.json"),
         "size_bytes": (out_dir / f"{name}.json").stat().st_size,
-        "reference_model_file": f"models/{name}.lgb.txt",
+        "reference_model_file": rel(out_dir / f"{name}.lgb.txt"),
         "reference_sha256": sha256_file(out_dir / f"{name}.lgb.txt"),
         "task": task_of(dumped),
         "objective_link": "sigmoid" if task_of(dumped) == "binary" else "identity",
@@ -248,8 +265,11 @@ def export(booster_path: Path, name: str, spec: dict, out_dir: Path,
         "cv_metrics_summary": cv_summary,
     }
     if parity_rows_csv:
-        entry["parity"] = {"rows_csv": parity_rows_csv, "spec": "out/m1_feature_spec.json",
-                           "seed": 42}
+        entry["parity"] = {
+            "rows_csv": rel(Path(parity_rows_csv)),
+            "spec": rel(spec_path) if spec_path else None,
+            "seed": 42,
+        }
     manifest["models"][name] = entry
     manifest["updated_at_utc"] = trained_at
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
@@ -278,7 +298,8 @@ def main() -> int:
 
     spec = json.loads(Path(args.spec).read_text(encoding="utf-8"))
     export(Path(args.booster), args.name, spec, Path(args.out_dir),
-           Path(args.metrics) if args.metrics else None, args.parity_rows_csv)
+           Path(args.metrics) if args.metrics else None, args.parity_rows_csv,
+           spec_path=Path(args.spec))
     return 0
 
 
