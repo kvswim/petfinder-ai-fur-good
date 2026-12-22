@@ -1,0 +1,63 @@
+{
+  "format": "appeal-rules-v1",
+  "arm": "rules",
+  "model_name": "m2_appeal_rules",
+  "basis": "rule-based: OLS coefficients of Pawpularity on the 12 composition flags fit on training rows (parity rows excluded); NOT a gradient-boosted model. Band half-width = this linear model's own OOF RMSE.",
+  "gate": {
+    "id": "G1",
+    "threshold_spearman": 0.3,
+    "observed_ensemble_oof_spearman": 0.029864,
+    "decision": "rules_arm"
+  },
+  "flags": [
+    "Subject Focus",
+    "Eyes",
+    "Face",
+    "Near",
+    "Action",
+    "Accessory",
+    "Group",
+    "Collage",
+    "Human",
+    "Occlusion",
+    "Info",
+    "Blur"
+  ],
+  "intercept": 36.90151526872349,
+  "weights": {
+    "Subject Focus": -0.8446353635203966,
+    "Eyes": -2.4341474495279067,
+    "Face": 2.6746350696189487,
+    "Near": 0.7058651174260828,
+    "Action": 0.3270121458804373,
+    "Accessory": 1.527412850909983,
+    "Group": 1.3521206614099635,
+    "Collage": 0.26782544087767435,
+    "Human": 0.1559334836619645,
+    "Occlusion": 0.2696293648336893,
+    "Info": -0.43970740377547346,
+    "Blur": -3.8533274900861083
+  },
+  "defaults": {
+    "Subject Focus": 0,
+    "Eyes": 1,
+    "Face": 1,
+    "Near": 1,
+    "Action": 0,
+    "Accessory": 0,
+    "Group": 0,
+    "Collage": 0,
+    "Human": 0,
+    "Occlusion": 0,
+    "Info": 0,
+    "Blur": 0
+  },
+  "score_range": [
+    0.0,
+    100.0
+  ],
+  "band_half_width": 20.596060223457076,
+  "oof_rmse": 20.596060223457076,
+  "baseline_mean_predictor_rmse": 20.58655012304318,
+  "trust_tier": "random-holdout"
+}

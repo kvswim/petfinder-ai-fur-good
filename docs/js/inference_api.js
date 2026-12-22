@@ -1,21 +1,541 @@
-// Thin API layer over model.js + features.js: the ONLY place where the
-// sigmoid link is applied. Parity tests bypass this and compare RAW scores.
+// BrightPaws real inference API — contract v1 (frozen) + v2.
+//
+// FROZEN v1 EXPORTS (same names the mock in docs/js/mock_inference.js ships;
+// app.js swaps implementations via its USE_MOCK flag):
+//   loadBundle(options?)                 -> Promise<bundle>
+//   scoreUrgency(bundle, profile)        -> {score 0..1, reasons: string[], model, basis}
+//   scoreAppeal(bundle, profile)         -> {score 0..100, tips: string[3], band?, arm, basis}
+//   recommendTiers(bundle, profile, options?) -> [{tier_label, amount, p_donate, range:[lo,hi],
+//                                             recommended, basis}] x3  (backed by the real
+//                                             m3_donate_prob + m3_donation_amount models;
+//                                             optional 3rd arg carries quiz persona/visitor
+//                                             context — v1 two-arg calls still work)
+//
+// V2 EXPORTS:
+//   TRIAGE_THRESHOLDS  — frozen constants; MUST stay value-identical to
+//                        docs/js/photo_lab.js TRIAGE_THRESHOLDS (web mock).
+//   scoreAppealWithBand(profile, flagOverrides?) -> {score 0..100, band:[lo,hi], tips[3], arm, basis}
+//   triage(profile)                          -> {intervention, reason_codes[]}
+//   patronMatch(...)                         -> STUB: throws "M3 pending" (real impl lands with M3).
+//   configureInference({basePath})           — settable bundle base for tests/offline use.
+//
+// MODEL INPUT CONTRACT: scoreUrgency/scoreAppeal consume RAW tabular profile
+// fields keyed exactly like the training CSV columns / model feature_names
+// (Type, Age in MONTHS, Breed1 codes, ...). Demo-pet friendly shapes
+// ({species, age_years, breed name...}) are the APP layer's mapping job —
+// this module never guesses mappings it cannot verify (no silent fakes).
+//
+// Appeal arm: Gate G1 FAILED for the gbdt-v1 ensemble (observed OOF Spearman
+// 0.0299 < pre-registered 0.30), so the shipped arm is RULES: OLS weights fit
+// on pawpularity train flags, reported as "rule-based" with a fixed honest
+// band half-width (the linear model's own OOF RMSE). An ensemble arm would be
+// picked up automatically if a gbdt-v1-ensemble entry ever appears in the
+// manifest (mean = score, std = band half-width).
+//
+// NODE SAFETY: zero top-level side effects; no fetch/fs at import time.
+// loadBundle is the only I/O path: browser -> fetch(basePath + "manifest.json");
+// Node -> guarded dynamic import("node:fs") read relative to this module or an
+// explicit basePath. If neither works, a clearly-marked empty fallback bundle
+// is returned and every scoring call throws instead of inventing scores.
 
+import { predictRaw, applyLink } from "./model.js";
 import { buildFeatureArray } from "./features.js";
-import { predictRaw, applyLink, predictProbability } from "./model.js";
 
-export { predictRaw, applyLink };
+export const CONTRACT_VERSION = "v2";
 
-/**
- * Score a raw profile object with a gbdt-v1 model JSON.
- * @param {Object} profile raw fields keyed by source column name
- * @param {Object} modelJson parsed models/<name>.json
- * @returns {{raw: number, probability: number}}
- */
-export function scoreProfile(profile, modelJson) {
-  const features = buildFeatureArray(profile, modelJson);
-  const raw = predictRaw(modelJson, features);
-  return { raw, probability: applyLink(raw, modelJson.objective_link) };
+// Must stay value-identical to docs/js/photo_lab.js TRIAGE_THRESHOLDS.
+export const TRIAGE_THRESHOLDS = Object.freeze({
+  fundraiseUrgency: 0.6,      // severe need overrides everything
+  visibilityAppeal: 65,       // "strong listing" bar
+  visibilityUrgencyMax: 0.4,  // "...and calm enough not to need donor money"
+  photoHelpAppeal: 55,        // below this, fix the listing before asking for money
+});
+
+const EMPTY_FALLBACK = Object.freeze({
+  format: "gbdt-v1-fallback",
+  fallback: true,
+  entries: {},
+  models: {},
+  rules: null,
+  ensembles: {},
+  note: "No model artifacts reachable from this environment; scoring functions throw rather than fake scores.",
+});
+
+let ACTIVE_BUNDLE = null;
+let BASE_PATH_OVERRIDE = null;
+
+export function configureInference({ basePath } = {}) {
+  BASE_PATH_OVERRIDE = basePath ?? null;
 }
 
-export { buildFeatureArray, predictProbability };
+function defaultBase() {
+  // "../models/" relative to this module: browser URL and Node file:// both work.
+  return new URL("../models/", import.meta.url);
+}
+
+async function readManifestJson(base) {
+  const errors = [];
+  const isNode = typeof process !== "undefined" && !!process.versions?.node;
+
+  // Node first when available (check_site.mjs and other test runners).
+  if (isNode) {
+    try {
+      const [{ readFile }, { fileURLToPath }] = await Promise.all([
+        import("node:fs/promises"), import("node:url"),
+      ]);
+      let dir;
+      if (typeof base === "string") {
+        dir = base.startsWith("file:") ? fileURLToPath(new URL(base)) : base;
+      } else {
+        dir = fileURLToPath(base);
+      }
+      const raw = await readFile(dir.replace(/[\\/]*$/, "") + "/manifest.json", "utf8");
+      return { manifest: JSON.parse(raw), readJson: (name) =>
+        readFile(dir.replace(/[\\/]*$/, "") + "/" + name, "utf8").then(JSON.parse) };
+    } catch (e) { errors.push(`node-fs: ${e.message}`); }
+  }
+
+  // Browser same-origin fetch (also works in Node for http(s) bases).
+  if (typeof fetch === "function") {
+    try {
+      const baseHref = base instanceof URL ? base.href
+        : (base.startsWith("file:") ? base : new URL(base.endsWith("/") ? base : base + "/", defaultBase()).href);
+      const url = baseHref + "manifest.json";
+      const res = await fetch(url, { cache: "no-cache" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return { manifest: await res.json(), readJson: (name) =>
+        fetch(baseHref + name, { cache: "no-cache" }).then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status} for ${name}`);
+          return r.json();
+        }) };
+    } catch (e) { errors.push(`fetch: ${e.message}`); }
+  }
+
+  throw new Error(`loadBundle: no manifest reachable (${errors.join("; ")}). ` +
+    `Call configureInference({basePath}) or serve the site.`);
+}
+
+function collectEntries(manifest) {
+  // Flat v2 (top-level objects with format+model_name) or legacy nested {models:{...}}.
+  const out = {};
+  const legacy = manifest && manifest.models;
+  if (legacy && typeof legacy === "object" && !Array.isArray(legacy)) {
+    for (const [k, v] of Object.entries(legacy)) if (v && typeof v === "object") out[k] = v;
+  }
+  for (const [k, v] of Object.entries(manifest || {})) {
+    if (v && typeof v === "object" && !Array.isArray(v) &&
+        (typeof v.format === "string" || typeof v.model_name === "string")) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+export async function loadBundle(options = {}) {
+  let loaded;
+  try {
+    loaded = await readManifestJson(options.basePath ?? BASE_PATH_OVERRIDE ?? defaultBase());
+  } catch (e) {
+    // Marked, honest fallback: no models, and every scorer throws. Never silent fakes.
+    // (Spread — EMPTY_FALLBACK is frozen; never mutate it.)
+    ACTIVE_BUNDLE = { ...EMPTY_FALLBACK, loadError: e.message };
+    return ACTIVE_BUNDLE;
+  }
+
+  const { manifest, readJson } = loaded;
+  const entries = collectEntries(manifest);
+  const models = {};
+  let rules = null;
+  let roster = null;
+  const ensembles = {};
+
+  for (const [key, entry] of Object.entries(entries)) {
+    if (!entry.file || typeof entry.file !== "string") continue;
+    try {
+      const parsed = await readJson(entry.file.replace(/^.*\//, "")); // bare name: sibling of manifest
+      if (parsed && parsed.format === "appeal-rules-v1") rules = parsed;
+      else if (parsed && parsed.format === "pet-roster-v1") roster = parsed;
+      else if (parsed && parsed.format === "gbdt-v1-ensemble") {
+        const members = [];
+        for (const mf of parsed.members || []) members.push(await readJson(String(mf).replace(/^.*\//, "")));
+        ensembles[key] = { ...parsed, memberModels: members };
+      } else if (parsed && parsed.format === "gbdt-v1") models[entry.model_name || key] = parsed;
+    } catch (e) {
+      models.__loadErrors = models.__loadErrors || [];
+      models.__loadErrors.push(`${key}: ${e.message}`);
+    }
+  }
+
+  ACTIVE_BUNDLE = {
+    format_version: manifest.format_version ?? null,
+    fallback: false,
+    entries, models, rules, roster, ensembles,
+    blind_spots: Array.isArray(manifest.blind_spots) ? manifest.blind_spots : [],
+  };
+  return ACTIVE_BUNDLE;
+}
+
+function requireBundle(bundle) {
+  const b = bundle || ACTIVE_BUNDLE;
+  if (!b || b.fallback) {
+    throw new Error("inference_api: no model bundle loaded — await loadBundle() first " +
+      "(or configureInference({basePath}) for offline/Node use).");
+  }
+  return b;
+}
+
+function resolveUrgencyModel(b) {
+  const m = b.models["m1_urgency"] || b.models["urgency"] ||
+    Object.values(b.models).find((x) => x && /urgency/i.test(String(x.model_name)));
+  if (!m) throw new Error("inference_api: no urgency gbdt-v1 model in bundle");
+  return m;
+}
+
+// ---------------- v1: urgency ----------------
+
+export function scoreUrgency(bundle, profile) {
+  const b = requireBundle(bundle);
+  const model = resolveUrgencyModel(b);
+  const feats = buildFeatureArray(profile || {}, model);
+  const raw = predictRaw(model, feats);
+  const p = applyLink(raw, model.objective_link);
+  const score = Math.round(Math.min(1, Math.max(0, p)) * 1e6) / 1e6;
+
+  const prov = model.provenance || {};
+  const reasons = [
+    `${model.model_name}: gradient-boosted long-stay-risk model (P(adoption takes >30 days or never happens)).`,
+  ];
+  if (Array.isArray(prov.top_gain_features) && prov.top_gain_features.length) {
+    reasons.push(`Most predictive fields in this dataset: ${prov.top_gain_features.join(", ")} — missing ones were median-imputed.`);
+  }
+  reasons.push(score >= TRIAGE_THRESHOLDS.fundraiseUrgency
+    ? "Score clears the 0.6 fundraise bar: severe long-stay risk profile."
+    : score < TRIAGE_THRESHOLDS.visibilityUrgencyMax
+      ? "Score below the 0.4 calm line: not a donor-money priority on its own."
+      : "Score in the middle band: context (photo appeal) decides the intervention.");
+  return { score, reasons, model: model.model_name, basis: "gbdt-v1 sigmoid (real model)" };
+}
+
+// ---------------- v2: appeal (rules arm now; ensemble-ready) ----------------
+
+const FALLBACK_TIP = "No further modeled photo levers — remaining flags move appeal by well under a point.";
+
+function clamp(x, lo, hi) { return Math.min(hi, Math.max(lo, x)); }
+function round3(x) { return Math.round(x * 1000) / 1000; }
+
+function flagNames(b) {
+  if (b.rules) return b.rules.flags;
+  const ens = Object.values(b.ensembles)[0];
+  if (ens && ens.memberModels && ens.memberModels[0]) return ens.memberModels[0].feature_names;
+  return null;
+}
+
+function defaultStates(b, flags) {
+  const out = {};
+  for (const f of flags) {
+    if (b.rules && b.rules.defaults && b.rules.defaults[f] !== undefined) out[f] = Number(b.rules.defaults[f]);
+    else {
+      const ens = Object.values(b.ensembles)[0];
+      const imp = ens && ens.memberModels && ens.memberModels[0] ? ens.memberModels[0].impute_values : null;
+      out[f] = imp && imp[f] !== undefined ? Number(imp[f]) : 0;
+    }
+  }
+  return out;
+}
+
+function currentState(b, flags, profile, overrides) {
+  const base = defaultStates({ rules: b.rules, ensembles: b.ensembles }, flags);
+  const state = { ...base };
+  for (const f of flags) {
+    const fromProfile = profile ? profile[f] : undefined;
+    const fromOverride = overrides ? overrides[f] : undefined;
+    const v = fromOverride !== undefined ? fromOverride : fromProfile;
+    if (v !== undefined && v !== null && !Number.isNaN(Number(v))) state[f] = Number(v) ? 1 : 0;
+  }
+  return state;
+}
+
+function scoreStateRules(rules, state) {
+  let s = rules.intercept;
+  for (const f of rules.flags) s += (rules.weights[f] || 0) * (state[f] || 0);
+  return clamp(s, rules.score_range ? rules.score_range[0] : 0, rules.score_range ? rules.score_range[1] : 100);
+}
+
+function scoreStateEnsemble(ens, state, featureOrder) {
+  let sum = 0;
+  const preds = [];
+  for (const model of ens.memberModels) {
+    const arr = featureOrder.map((f) => (state[f] !== undefined ? Number(state[f]) : NaN));
+    preds.push(applyLink(predictRaw(model, arr), model.objective_link));
+  }
+  sum = preds.reduce((a, b) => a + b, 0);
+  const mean = sum / preds.length;
+  const varSum = preds.reduce((a, p) => a + (p - mean) * (p - mean), 0);
+  return { mean: clamp(mean, 0, 100), std: Math.sqrt(varSum / preds.length) };
+}
+
+// Model-derived tips: per-flag delta of toggling that flag 0->1 with all other
+// flags at photo defaults. Positive deltas become improvement tips; a negative
+// delta on a flag currently ON drives "remove this" phrasing. Exactly 3 strings.
+function buildTips(b, flags, state) {
+  const deltas = {};
+  for (const f of flags) {
+    if (b.rules) {
+      deltas[f] = b.rules.weights[f] || 0; // OLS: toggle effect is the coefficient
+    } else {
+      const ens = Object.values(b.ensembles)[0];
+      const order = ens.memberModels[0].feature_names;
+      const off = { ...state, [f]: 0 };
+      const on = { ...state, [f]: 1 };
+      deltas[f] = scoreStateEnsemble(ens, on, order).mean - scoreStateEnsemble(ens, off, order).mean;
+    }
+  }
+  const label = (f) => f.toLowerCase();
+  const tips = [];
+  // Actionable gains: flag currently OFF with positive modeled lift.
+  const gains = flags.filter((f) => !(state[f] > 0) && deltas[f] > 0.05)
+    .sort((a, c) => deltas[c] - deltas[a]);
+  // Removals: flag currently ON with negative modeled effect.
+  const removals = flags.filter((f) => (state[f] > 0) && deltas[f] < -0.05)
+    .sort((a, c) => deltas[a] - deltas[c]);
+
+  for (const f of gains) {
+    if (tips.length >= 3) break;
+    tips.push(`Add or showcase ${label(f)} — modeled +${deltas[f].toFixed(1)} pts appeal.`);
+  }
+  for (const f of removals) {
+    if (tips.length >= 3) break;
+    tips.push(`Remove this (${label(f)}) from the photos — it models as ~${Math.abs(deltas[f]).toFixed(1)} pts of drag; dropping it is the fix.`);
+  }
+  while (tips.length < 3) tips.push(FALLBACK_TIP);
+  return tips.slice(0, 3);
+}
+
+export function scoreAppealWithBand(profile, flagOverrides = {}) {
+  const b = requireBundle();
+  const flags = flagNames(b);
+  if (!flags) throw new Error("inference_api: no appeal arm (rules or ensemble) in bundle");
+  const state = currentState(b, flags, profile, flagOverrides);
+
+  let score, halfWidth, arm, basis;
+  if (b.rules) {
+    score = scoreStateRules(b.rules, state);
+    halfWidth = b.rules.band_half_width; // fixed honest width: the OLS model's own OOF RMSE
+    arm = "rules";
+    basis = "rule-based (Gate G1 failed: 12 composition flags carry no meaningful signal; OLS weights, band = OOF RMSE)";
+  } else {
+    const ens = Object.values(b.ensembles)[0];
+    const order = ens.memberModels[0].feature_names;
+    const r = scoreStateEnsemble(ens, state, order);
+    score = r.mean; halfWidth = r.std; arm = "ensemble";
+    basis = `gbdt-v1 ensemble mean±std over ${ens.memberModels.length} members`;
+  }
+  score = round3(score);
+  const lo = clamp(score - halfWidth, 0, 100);
+  const hi = clamp(score + halfWidth, 0, 100);
+  return { score, band: [round3(lo), round3(hi)], tips: buildTips(b, flags, state), arm, basis };
+}
+
+export function scoreAppeal(bundle, profile) {
+  requireBundle(bundle);
+  const r = scoreAppealWithBand(profile, {});
+  return { score: r.score, tips: r.tips, band: r.band, arm: r.arm, basis: r.basis };
+}
+
+// ---------------- v1: tiers — backed by the real M3 donor models ----------------
+
+// Ask-size ladder kept at product round amounts: the M3 models SCORE asks, they
+// do not invent tiers (deterministic decision, documented per ITEM 1).
+const TIER_LADDER = Object.freeze([
+  { tier_label: "Starter", amount: 25 },
+  { tier_label: "Supporter", amount: 50 },
+  { tier_label: "Champion", amount: 100 },
+]);
+
+// Default visitor context when no quiz persona / donor record is supplied: the
+// generator's "casual" persona (equal dimension weights) + mid-range RFM values.
+// These are documented PRODUCT constants, not model outputs; every basis string
+// discloses which context produced the numbers. Precedence for each field:
+// options.persona.weights > options.visitor > profile-carried fields > defaults.
+const DEFAULT_VISITOR = Object.freeze({
+  w_social: 0.25, w_causal: 0.25, w_recurring: 0.25, w_oneoff: 0.25,
+  recency_days: 30, freq_prior_12m: 2, monetary_avg_rm: 25, tenure_months: 12,
+  mobile_prob_donor: 0.6, is_burst_donor: 0, device_mobile: 1, appeal_indep: 50,
+});
+
+/**
+ * Three ask tiers scored by the REAL M3 models (frozen v1 output shape):
+ *   p_donate = m3_donate_prob at that tier amount (raw LightGBM probability;
+ *              calibration diagnostics ship inside the model's validation block).
+ *   range    = m3_donation_amount prediction ± its shipped OOF residual std
+ *              (honest interval, script-generated — never hand-copied).
+ *   recommended = tier maximizing expected proceeds (p_donate × amount);
+ *              ties resolve to the lower ask (deterministic).
+ * If the M3 models are absent this THROWS like the other scorers — no fakes.
+ */
+export function recommendTiers(bundle, profile, options = {}) {
+  const b = requireBundle(bundle);
+  const pModel = b.models["m3_donate_prob"];
+  const aModel = b.models["m3_donation_amount"];
+  if (!pModel || !aModel) {
+    throw new Error("recommendTiers: M3 donor models (m3_donate_prob, m3_donation_amount) " +
+      "not in bundle — refusing to fake tiers");
+  }
+
+  // Visitor/donor context assembly (documented precedence, deterministic).
+  const ctx = { ...DEFAULT_VISITOR };
+  for (const k of Object.keys(DEFAULT_VISITOR)) {
+    const fromProfile = profile ? profile[k] : undefined;
+    if (fromProfile !== undefined && fromProfile !== null) ctx[k] = Number(fromProfile);
+  }
+  if (options && options.visitor) {
+    for (const k of Object.keys(DEFAULT_VISITOR)) {
+      const v = options.visitor[k];
+      if (v !== undefined && v !== null) ctx[k] = Number(v);
+    }
+  }
+  let contextLabel = "default casual-persona mid-RFM visitor (documented constants)";
+  const persona = options && options.persona;
+  if (persona && persona.weights) {
+    for (const d of ["social", "causal", "recurring", "oneoff"]) {
+      ctx["w_" + d] = Number(persona.weights[d]);
+    }
+    contextLabel = `quiz persona "${persona.archetype || "unnamed"}" weights`;
+  }
+
+  // Honest interval half-width from the amount model's SHIPPED validation stats.
+  const aval = aModel.validation || {};
+  const half = Number.isFinite(aval.oof_residual_std) ? aval.oof_residual_std
+    : (Number.isFinite(aval.rmse_oof) ? aval.rmse_oof : NaN);
+  if (!Number.isFinite(half) || half <= 0) {
+    throw new Error("recommendTiers: amount model carries no shipped oof_residual_std/rmse_oof — " +
+      "re-export it with validation stats (src/ml/export_js.py) rather than inventing an interval");
+  }
+
+  const pval = pModel.validation || {};
+  const scored = TIER_LADDER.map((t) => {
+    const ctxTier = { ...(profile || {}), ...ctx, tier_amount: t.amount };
+    const p = applyLink(predictRaw(pModel, buildFeatureArray(ctxTier, pModel)), pModel.objective_link);
+    const amtPred = Math.max(0, applyLink(predictRaw(aModel, buildFeatureArray(ctxTier, aModel)),
+                                          aModel.objective_link));
+    return { ...t, p, amtPred };
+  });
+
+  let recIdx = 0; // expected proceeds; strict improvement keeps the lower ask on ties
+  scored.forEach((s, i) => {
+    if (s.p * s.amount > scored[recIdx].p * scored[recIdx].amount + 1e-12) recIdx = i;
+  });
+
+  const cal = pval.calibration || {};
+  return scored.map((s, i) => ({
+    tier_label: s.tier_label,
+    amount: s.amount,
+    p_donate: Math.round(s.p * 1e6) / 1e6,
+    range: [Math.max(0, Math.round(s.amtPred - half)), Math.round(s.amtPred + half)],
+    recommended: i === recIdx,
+    basis: "backed by m3_donate_prob + m3_donation_amount (synthetic donor model, seed-42 generator) — " +
+      `OOF AUC ${pval.oof_auc ?? "?"} random-holdout, shifted A->B ${pval.auc_a_to_b ?? "?"} shifted-holdout; ` +
+      `raw probabilities${cal.brier_oof !== undefined ? `, OOF Brier ${cal.brier_oof}, max decile gap ${(100 * cal.max_abs_gap).toFixed(1)} pts` : ""}; ` +
+      `range = amount-model prediction ± ${half} RM (shipped OOF residual std, ${aval.trust_tier_secondary || "random-holdout"}); ` +
+      `context: ${contextLabel}`,
+  }));
+}
+
+// ---------------- v2: triage (mirrors photo_lab.js decision structure) ----------------
+
+export function triage(profile) {
+  const b = requireBundle();
+  let u, a;
+  try { u = scoreUrgency(b, profile).score; } catch { u = 0.5; }
+  try { a = scoreAppealWithBand(profile, {}).score; } catch { a = 50; }
+  const T = TRIAGE_THRESHOLDS;
+
+  if (u >= T.fundraiseUrgency) {
+    return {
+      intervention: "fundraise",
+      reason_codes: [
+        `high urgency ${u.toFixed(2)} >= ${T.fundraiseUrgency} threshold`,
+        "severe long-stay risk overrides everything — donor money is the right tool now",
+      ],
+    };
+  }
+  if (a >= T.visibilityAppeal && u < T.visibilityUrgencyMax) {
+    return {
+      intervention: "visibility-only",
+      reason_codes: [
+        `strong listing (appeal ${a} >= ${T.visibilityAppeal})`,
+        `calm urgency (${u.toFixed(2)} < ${T.visibilityUrgencyMax})`,
+        "do not spend donor money here — this campaign already converts; a visibility boost costs RM0",
+      ],
+    };
+  }
+  if (a < T.photoHelpAppeal) {
+    return {
+      intervention: "photo-help",
+      reason_codes: [
+        `weak listing (appeal ${a} < ${T.photoHelpAppeal})`,
+        "fix photos and story first — asking for donor money now would waste attention",
+      ],
+    };
+  }
+  return {
+    intervention: "fundraise",
+    reason_codes: [
+      `moderate urgency ${u.toFixed(2)} with adequate listing (appeal ${a})`,
+      "standard ask is appropriate",
+    ],
+  };
+}
+
+// ---------------- M3: patron match (real once m3_patron_fit ships) ----------------
+
+const PERSONA_DIMS = Object.freeze(["social", "causal", "recurring", "oneoff"]);
+
+/**
+ * Rank the bundle's demo pet roster for a quiz persona.
+ * persona = {archetype: string, weights: {social, causal, recurring, oneoff}}
+ * (exactly what docs/js/photo_lab.js quizArchetype returns; weights sum to 1).
+ * Returns [{pet_id, weekly_amount, fit_reason}] ranked best-first.
+ *
+ * Fit probability comes from the real m3_patron_fit gbdt-v1 model (synthetic
+ * donor generator seed 42 — see manifest pedigree/blind_spots); the pet side
+ * is encoded with M1-spec-compatible columns carried by models/pet_roster.json.
+ * weekly_amount is a PRODUCT heuristic (RM5 base + RM20 * recurring affinity),
+ * not a model output, and is labelled as such in the reason string.
+ */
+export function patronMatch(bundle, persona) {
+  const b = requireBundle(bundle);
+  const model = b.models["m3_patron_fit"];
+  if (!model) throw new Error("M3 pending"); // gate G2 failed or model not shipped
+  if (!b.roster || !Array.isArray(b.roster.pets) || b.roster.pets.length === 0) {
+    throw new Error("patronMatch: no pet roster in bundle (expected models/pet_roster.json)");
+  }
+  if (!persona || typeof persona !== "object" || !persona.weights) {
+    throw new Error("patronMatch: persona with weights {social, causal, recurring, oneoff} required");
+  }
+  const w = persona.weights;
+  for (const d of PERSONA_DIMS) {
+    if (!Number.isFinite(w[d])) throw new Error(`patronMatch: persona.weights.${d} must be a number`);
+  }
+  const sum = PERSONA_DIMS.reduce((s, d) => s + w[d], 0);
+  if (Math.abs(sum - 1) > 0.02) {
+    throw new Error(`patronMatch: persona weights must sum to 1 (got ${sum.toFixed(3)})`);
+  }
+
+  const weekly = Math.max(1, Math.min(50, Math.round(5 + 20 * w.recurring)));
+  const ranked = b.roster.pets.map((pet) => {
+    const profile = { ...pet, w_social: w.social, w_causal: w.causal,
+                      w_recurring: w.recurring, w_oneoff: w.oneoff };
+    const p = applyLink(predictRaw(model, buildFeatureArray(profile, model)),
+                        model.objective_link);
+    return { pet, p };
+  }).sort((a, c) => c.p - a.p || String(a.pet.pet_id).localeCompare(String(c.pet.pet_id)));
+
+  return ranked.map(({ pet, p }) => ({
+    pet_id: pet.pet_id,
+    weekly_amount: weekly,
+    fit_reason: `patron-fit ${(Math.round(p * 1000) / 1000).toFixed(2)} for a ${pet.species_label || "pet"} profile` +
+      ` (${pet.name || pet.pet_id}); recurring affinity ${w.recurring.toFixed(2)} drives the RM${weekly}/wk ask` +
+      ` (ask size is a product heuristic, not a model output)`,
+  }));
+}

@@ -1,36 +1,215 @@
 {
-  "format_version": 1,
-  "models": {
-    "m1_urgency": {
-      "file": "models/m1_urgency.json",
-      "sha256": "327a397944386e9cd7a3b0234bfe39d27ccdd738da240a62f92391ea329d4fb9",
-      "size_bytes": 749842,
-      "reference_model_file": "models/m1_urgency.lgb.txt",
-      "reference_sha256": "a03d725f7f608ad464fc3cb55e69b5fcd9f405430ebf361dc74c869a915f6035",
-      "task": "binary",
-      "objective_link": "sigmoid",
-      "n_features": 19,
-      "trained_at_utc": "2026-12-22T03:13:15+00:00",
-      "training_script": "src/ml/train_urgency.py",
-      "cv_metrics_summary": {
-        "oof_roc_auc": 0.6851011978887314,
-        "fold_aucs": [
-          0.713848,
-          0.673495,
-          0.677625,
-          0.669788,
-          0.69359
-        ],
-        "trust_tier": "random-holdout",
-        "n_rows": 12993,
-        "subsampled": null
-      },
-      "parity": {
-        "rows_csv": "out/m1_parity_rows.csv",
-        "spec": "out/m1_feature_spec.json",
-        "seed": 42
-      }
+  "format_version": 2,
+  "updated_at_utc": "2026-12-22T12:17:18+00:00",
+  "m1_urgency": {
+    "format": "gbdt-v1",
+    "model_name": "m1_urgency",
+    "file": "m1_urgency.json",
+    "sha256": "e6223383e446ba37814130c5985d7767f484d460335ceabd1cc40fa93924b8b3",
+    "size_bytes": 749894,
+    "reference_model_file": "m1_urgency.lgb.txt",
+    "reference_sha256": "a03d725f7f608ad464fc3cb55e69b5fcd9f405430ebf361dc74c869a915f6035",
+    "task": "binary",
+    "objective_link": "sigmoid",
+    "n_features": 19,
+    "trained_at_utc": "2026-12-22T06:50:06+00:00",
+    "training_script": "src/ml/train_urgency.py",
+    "cv_metrics_summary": {
+      "oof_roc_auc": 0.6851011978887314,
+      "fold_aucs": [
+        0.713848,
+        0.673495,
+        0.677625,
+        0.669788,
+        0.69359
+      ],
+      "trust_tier": "random-holdout",
+      "n_rows": 12993,
+      "subsampled": null
+    },
+    "pedigree": {
+      "dataset": "data/raw/petfinder-adoption-prediction/train/train.csv",
+      "rows": 14993,
+      "cv_scheme": "StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42) grouped by RescuerID",
+      "primary_metric": "oof_roc_auc",
+      "value": 0.6851011978887314,
+      "trust_tier": "random-holdout"
+    },
+    "parity": {
+      "rows_csv": "out/m1_parity_rows.csv",
+      "spec": "out/m1_feature_spec.json",
+      "seed": 42
     }
   },
-  "updated_at_utc": "2026-12-22T03:13:15+00:00"
+  "blind_spots": [
+    "At the 0.5 decision threshold 2573/6461 = 39.8% of long-stay pets are missed (false negatives); recall-critical use must lower the threshold and accept more false alarms.",
+    "2181/6532 = 33.4% of fast-adopted pets are flagged as long-stay risk at 0.5 \u2014 urgency alerts over-fire on healthy listings.",
+    "Classes are near-balanced (49.7% positive): the majority-class accuracy baseline is ~0.50, so accuracy carries almost no information here \u2014 judge the model on AUC/Brier only.",
+    "No temporal validation exists (no listing-date column exists anywhere in the dataset (schema probe canon); validation is random-holdout only); every headline number is random-holdout and could drift under intake-season shift.",
+    "M3 donor numbers come from a SYNTHETIC seeded generator (seed 42) \u2014 a synthetic calibration layer on real pet-data features; they are not real donor behavior.",
+    "donation_amount rank correlation degrades under the regime-B tier-elasticity shift (Spearman 0.15767 vs 0.315956 within A) \u2014 treat predicted amounts as indicative only."
+  ],
+  "m2_appeal_rules": {
+    "format": "appeal-rules-v1",
+    "model_name": "m2_appeal_rules",
+    "file": "m2_appeal_rules.json",
+    "sha256": "722035d8ca39ae877cf28d111ae0fdf9d78adb06d1261b1302875344b4b8b6fb",
+    "size_bytes": 1587,
+    "arm": "rules",
+    "registered_at_utc": "2026-12-22T04:47:40+00:00",
+    "pedigree": {
+      "dataset": "petfinder-pawpularity-score train.csv",
+      "rows": 9912,
+      "cv_scheme": "KFold(5, shuffle, seed 42) OLS rule arm (parity rows excluded)",
+      "primary_metric": "gate_G1_ensemble_oof_spearman",
+      "value": 0.029864,
+      "trust_tier": "random-holdout"
+    },
+    "note": "Gate G1 FAILED (observed ensemble-OOF Spearman 0.0299 < pre-registered 0.30; ensemble RMSE 20.629 >= mean-baseline 20.587): the 12 composition flags carry no meaningful popularity signal, so the rule-based OLS tips arm ships instead of a gbdt-v1 ensemble. Band = fixed honest OOF RMSE width; module reports 'rule-based'. See out/m2_metrics.json gate block + experiments/ledger.md."
+  },
+  "m3_donation_amount": {
+    "format": "gbdt-v1",
+    "model_name": "m3_donation_amount",
+    "file": "m3_donation_amount.json",
+    "sha256": "006366fc0efbba35824d8dd823b39b86a27a9ca5664a7b8f1b2dc5143b9023ab",
+    "size_bytes": 140923,
+    "reference_model_file": "m3_donation_amount.lgb.txt",
+    "reference_sha256": "d9707bd1fb68d1701f174e35ba0487e5277d4f275e11487084654485307d50ed",
+    "task": "regression",
+    "objective_link": "identity",
+    "n_features": 32,
+    "trained_at_utc": "2026-12-22T11:48:17+00:00",
+    "training_script": "src/ml/train_donor.py",
+    "cv_metrics_summary": {
+      "oof_roc_auc": null,
+      "fold_aucs": null,
+      "trust_tier": null,
+      "n_rows": null,
+      "subsampled": null
+    },
+    "pedigree": {
+      "dataset": "synthetic seeded generator (seed 42), regime A",
+      "rows": 30740,
+      "cv_scheme": "shifted holdout A->B (30,740 A fit rows -> 44,535 B test)",
+      "primary_metric": "spearman_a_to_b",
+      "value": 0.15767,
+      "trust_tier": "shifted-holdout"
+    },
+    "parity": {
+      "rows_csv": "out/m3_parity_rows.csv",
+      "spec": "out/m3_donation_feature_spec.json",
+      "seed": 42
+    }
+  },
+  "m3_donate_prob": {
+    "format": "gbdt-v1",
+    "model_name": "m3_donate_prob",
+    "file": "m3_donate_prob.json",
+    "sha256": "bf8b5e1743ef81e8593559a3e8238eba51a574b68e5b65241d5a71c13dc869f2",
+    "size_bytes": 144104,
+    "reference_model_file": "m3_donate_prob.lgb.txt",
+    "reference_sha256": "132e6aa7538dbee24eb06436469316e47da2d825f1493d51a0ca3d642a6b2037",
+    "task": "binary",
+    "objective_link": "sigmoid",
+    "n_features": 32,
+    "trained_at_utc": "2026-12-22T11:48:20+00:00",
+    "training_script": "src/ml/train_donor.py",
+    "cv_metrics_summary": {
+      "oof_roc_auc": null,
+      "fold_aucs": null,
+      "trust_tier": null,
+      "n_rows": null,
+      "subsampled": null
+    },
+    "pedigree": {
+      "dataset": "synthetic seeded generator (seed 42), regime A",
+      "rows": 30740,
+      "cv_scheme": "shifted holdout A->B (30,740 A fit rows -> 44,535 B test)",
+      "primary_metric": "auc_a_to_b",
+      "value": 0.767202,
+      "trust_tier": "shifted-holdout"
+    },
+    "parity": {
+      "rows_csv": "out/m3_parity_rows.csv",
+      "spec": "out/m3_donation_feature_spec.json",
+      "seed": 42
+    }
+  },
+  "m3_churn_risk": {
+    "format": "gbdt-v1",
+    "model_name": "m3_churn_risk",
+    "file": "m3_churn_risk.json",
+    "sha256": "b69673f71cb385d0ec861e09867f6d58c2d18237a03def0a8a237e15d928df65",
+    "size_bytes": 141049,
+    "reference_model_file": "m3_churn_risk.lgb.txt",
+    "reference_sha256": "7a9cb98c087317c365c651d4f6fc142044c5519d8b4009061dc0fe6b9dad2278",
+    "task": "binary",
+    "objective_link": "sigmoid",
+    "n_features": 11,
+    "trained_at_utc": "2026-12-22T11:48:22+00:00",
+    "training_script": "src/ml/train_donor.py",
+    "cv_metrics_summary": {
+      "oof_roc_auc": null,
+      "fold_aucs": null,
+      "trust_tier": null,
+      "n_rows": null,
+      "subsampled": null
+    },
+    "pedigree": {
+      "dataset": "synthetic seeded generator (seed 42), regime A",
+      "rows": 30740,
+      "cv_scheme": "shifted holdout A->B (30,740 A fit rows -> 44,535 B test)",
+      "primary_metric": "auc_a_to_b",
+      "value": 0.584631,
+      "trust_tier": "shifted-holdout"
+    },
+    "parity": {
+      "rows_csv": "out/m3_parity_rows_churn.csv",
+      "spec": "out/m3_churn_feature_spec.json",
+      "seed": 42
+    }
+  },
+  "m3_patron_fit": {
+    "format": "gbdt-v1",
+    "model_name": "m3_patron_fit",
+    "file": "m3_patron_fit.json",
+    "sha256": "240c9f628de8b22077a303c29c9e74f404d698e209506f832e310e80406612ca",
+    "size_bytes": 142608,
+    "reference_model_file": "m3_patron_fit.lgb.txt",
+    "reference_sha256": "fd2301ce79292bab2800dcb974fbd2d48e8c336aee5c6ec50c9df40bcd07f808",
+    "task": "binary",
+    "objective_link": "sigmoid",
+    "n_features": 23,
+    "trained_at_utc": "2026-12-22T12:17:18+00:00",
+    "training_script": "src/ml/train_donor.py",
+    "cv_metrics_summary": {
+      "oof_roc_auc": null,
+      "fold_aucs": null,
+      "trust_tier": null,
+      "n_rows": null,
+      "subsampled": null
+    },
+    "pedigree": {
+      "dataset": "synthetic seeded generator (seed 42), regime A",
+      "rows": 30740,
+      "cv_scheme": "shifted holdout A->B (30,740 A fit rows -> 44,535 B test)",
+      "primary_metric": "auc_a_to_b",
+      "value": 0.696549,
+      "trust_tier": "shifted-holdout"
+    },
+    "parity": {
+      "rows_csv": "out/m3_parity_rows.csv",
+      "spec": "out/m3_patron_feature_spec.json",
+      "seed": 42
+    }
+  },
+  "pet_roster": {
+    "format": "pet-roster-v1",
+    "model_name": "pet_roster",
+    "file": "pet_roster.json",
+    "sha256": "390ac8533b518dfcb1e771d9d52246af4b39d122b87715effc79e168cd347f24",
+    "size_bytes": 5332,
+    "registered_at_utc": "2026-12-22T07:34:43+00:00",
+    "note": "Deterministic demo pets (synthetic generator seed 42); M1-spec column names so docs/js/features.js encodes them unchanged."
+  }
 }

@@ -44,6 +44,15 @@ sys.path.insert(0, str(REPO / "src" / "ml"))
 
 import features as feat  # noqa: E402
 
+
+def _rel(p) -> str:
+    """Repo-relative when possible; absolute otherwise (the entry notebook runs
+    this module from a materialized workdir with data rooted elsewhere)."""
+    try:
+        return Path(p).resolve().relative_to(REPO).as_posix()
+    except ValueError:
+        return Path(p).as_posix()
+
 SEED = 42
 N_FOLDS = 5
 N_ROUND = 300          # fixed rounds, no early stopping (reproducibility)
@@ -108,7 +117,7 @@ def find_data(data_dir: Path) -> tuple[Path, Path | None, dict]:
         elif FEATURE_HINTS & cols:
             unlabeled.append(p)
 
-    info = {"candidates_scanned": [p.relative_to(REPO).as_posix() for p in candidates],
+    info = {"candidates_scanned": [_rel(p) for p in candidates],
             "labeled_files_found": [p.name for p in labeled_inline],
             "side_label_files_found": [p.name for p in label_side],
             "unlabeled_files_found": [p.name for p in unlabeled]}
@@ -117,14 +126,14 @@ def find_data(data_dir: Path) -> tuple[Path, Path | None, dict]:
         # prefer the largest labeled file if several match
         train_path = max(labeled_inline, key=lambda p: p.stat().st_size)
         info["label_location"] = f"inline-in-{train_path.name}"
-        info["train_file"] = train_path.relative_to(REPO).as_posix()
+        info["train_file"] = _rel(train_path)
         return train_path, None, info
     if unlabeled and label_side:
         train_path = max(unlabeled, key=lambda p: p.stat().st_size)
         labels_path = label_side[0]
         info["label_location"] = f"separate-file-{labels_path.name}"
-        info["train_file"] = train_path.relative_to(REPO).as_posix()
-        info["labels_file"] = labels_path.relative_to(REPO).as_posix()
+        info["train_file"] = _rel(train_path)
+        info["labels_file"] = _rel(labels_path)
         return train_path, labels_path, info
     raise RuntimeError(
         f"could not identify a labeled adoption dataset; scan info: {info}")
@@ -356,8 +365,10 @@ def main() -> int:
             "subsample": subsample if subsample < 1.0 else None,
             "n_rows_total_dataset": int(n_total),
             "n_parity_rows_carved_out": int(len(parity_df)),
-            "parity_rows_file": parity_path.relative_to(REPO).as_posix(),
+            "parity_rows_file": _rel(parity_path),
             "n_training_rows_used": int(len(y)),
+            "temporal_holdout": ("infeasible - no listing-date column exists anywhere in the "
+                                 "dataset (schema probe canon); validation is random-holdout only"),
             "data": data_info,
         },
         "target": {**spec["target"], "trust_tier": "in-sample",
@@ -387,9 +398,9 @@ def main() -> int:
         },
         "error_analysis": err,
         "artifacts": {
-            "model_text": model_path.relative_to(REPO).as_posix(),
-            "feature_spec": spec_path.relative_to(REPO).as_posix(),
-            "parity_rows": parity_path.relative_to(REPO).as_posix(),
+            "model_text": _rel(model_path),
+            "feature_spec": _rel(spec_path),
+            "parity_rows": _rel(parity_path),
         },
     }
     metrics_path = out_dir / f"m1{tag}_metrics.json"
@@ -404,7 +415,7 @@ def main() -> int:
 
     print(f"\nOOF ROC AUC = {oof_auc:.4f}  (majority-class reference 0.5)")
     print(f"raw OOF Brier = {raw_brier:.4f} | isotonic-calibrated = {cal_brier:.4f}")
-    print(f"wrote {metrics_path.relative_to(REPO).as_posix()}, "
+    print(f"wrote {_rel(metrics_path)}, "
           f"{spec_path.name}, {model_path.name}, {parity_path.name}")
     return 0
 

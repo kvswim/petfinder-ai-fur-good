@@ -147,11 +147,124 @@ def empirical_init_score(booster: lgb.Booster, trees: list[list[dict]],
     return float(np.mean(estimates)), float(spread)
 
 
+def load_metrics(metrics_path: Path | None) -> dict | None:
+    if metrics_path and Path(metrics_path).exists():
+        return json.loads(Path(metrics_path).read_text(encoding="utf-8"))
+    return None
+
+
+def build_pedigree(metrics: dict | None) -> dict | None:
+    """Pedigree object for manifest entries (frozen shape per contract v2)."""
+    if not metrics:
+        return None
+    meta = metrics.get("meta", {})
+    cv = metrics.get("cv", {})
+    gate = metrics.get("gate")
+    dataset = (meta.get("data") or {}).get("train_file")
+    primary, value = None, None
+    if "oof_roc_auc" in cv:
+        primary, value = "oof_roc_auc", cv["oof_roc_auc"]
+    elif gate and "observed_ensemble_oof_spearman" in gate:
+        primary = "ensemble_oof_spearman"
+        value = gate["observed_ensemble_oof_spearman"]
+    return {
+        "dataset": dataset,
+        "rows": meta.get("n_rows_total_dataset"),
+        "cv_scheme": cv.get("splitter") or (gate or {}).get("protocol"),
+        "primary_metric": primary,
+        "value": value,
+        "trust_tier": cv.get("trust_tier") or (gate or {}).get("trust_tier"),
+    }
+
+
+def compute_blind_spots(metrics: dict | None) -> list[str]:
+    """Honest limitation strings computed from the metrics file itself."""
+    if not metrics:
+        return []
+    spots: list[str] = []
+    conf = (metrics.get("error_analysis") or {}).get("confusion_at_0.5")
+    if conf:
+        fn, tp, fp, tn = conf["fn"], conf["tp"], conf["fp"], conf["tn"]
+        if fn + tp:
+            spots.append(
+                f"At the 0.5 decision threshold {fn}/{fn + tp} = {fn / (fn + tp):.1%} of "
+                f"long-stay pets are missed (false negatives); recall-critical use must lower "
+                f"the threshold and accept more false alarms.")
+        if fp + tn:
+            spots.append(
+                f"{fp}/{fp + tn} = {fp / (fp + tn):.1%} of fast-adopted pets are flagged as "
+                f"long-stay risk at 0.5 — urgency alerts over-fire on healthy listings.")
+    pr = (metrics.get("target") or {}).get("positive_rate_overall")
+    if pr is not None:
+        spots.append(
+            f"Classes are near-balanced ({pr:.1%} positive): the majority-class accuracy "
+            f"baseline is ~{max(pr, 1 - pr):.2f}, so accuracy carries almost no information "
+            f"here — judge the model on AUC/Brier only.")
+    th = (metrics.get("meta") or {}).get("temporal_holdout")
+    if th:
+        detail = th.split(" - ", 1)[1] if " - " in th else th
+        spots.append(f"No temporal validation exists ({detail}); every headline number is "
+                     f"random-holdout and could drift under intake-season shift.")
+    models_block = metrics.get("models")
+    if isinstance(models_block, dict) and models_block:
+        spots.append("M3 donor numbers come from a SYNTHETIC seeded generator (seed 42) — a "
+                     "synthetic calibration layer on real pet-data features; they are not "
+                     "real donor behavior.")
+        amt = models_block.get("donation_amount") or {}
+        s_sec = (amt.get("secondary_random_holdout") or {}).get("spearman_oof")
+        s_pri = (amt.get("primary_shifted_holdout") or {}).get("spearman_a_to_b")
+        if s_sec and s_pri is not None and s_pri < 0.75 * s_sec:
+            spots.append(f"donation_amount rank correlation degrades under the regime-B "
+                         f"tier-elasticity shift (Spearman {s_pri} vs {s_sec} within A) — "
+                         f"treat predicted amounts as indicative only.")
+    return spots[:5]
+
+
+def validation_block(metrics: dict | None, name: str) -> dict | None:
+    """Curated holdout stats copied from the metrics file INTO the model JSON, so
+    JS consumers cite script-generated numbers (never hand-copied ones)."""
+    if not metrics:
+        return None
+    models = metrics.get("models") or {}
+    key = name[3:] if name.startswith("m3_") and name[3:] in models else name
+    sub = models.get(key)
+    if not isinstance(sub, dict):
+        return None
+    out: dict = {}
+    sec = sub.get("secondary_random_holdout") or {}
+    pri = sub.get("primary_shifted_holdout") or {}
+    for k in ("oof_auc", "rmse_oof", "oof_residual_std", "spearman_oof"):
+        if k in sec:
+            out[k] = sec[k]
+    for k in ("auc_a_to_b", "rmse_a_to_b", "spearman_a_to_b"):
+        if k in pri:
+            out[k] = pri[k]
+    if sec.get("trust_tier"):
+        out["trust_tier_secondary"] = sec["trust_tier"]
+    if pri.get("trust_tier"):
+        out["trust_tier_primary"] = pri["trust_tier"]
+    if "calibration" in sub:
+        out["calibration"] = sub["calibration"]
+    return out or None
+
+
+def top_gain_features(metrics: dict | None, k: int = 3) -> list[str]:
+    if not metrics:
+        return []
+    imp = metrics.get("feature_importances_gain")
+    items = imp.get("items") if isinstance(imp, dict) else imp
+    if not items:
+        return []
+    return [d["feature"] for d in items[:k]]
+
+
 def export(booster_path: Path, name: str, spec: dict, out_dir: Path,
            metrics_path: Path | None, parity_rows_csv: str | None,
-           spec_path: Path | None = None) -> dict:
+           spec_path: Path | None = None, extra_manifest: dict | None = None,
+           pedigree_override: dict | None = None) -> dict:
     booster = lgb.Booster(model_file=str(booster_path))
     dumped = booster.dump_model()
+    metrics = load_metrics(metrics_path)
 
     feature_names = list(dumped["feature_names"])
     spec_names = list(spec["feature_names"])
@@ -204,8 +317,12 @@ def export(booster_path: Path, name: str, spec: dict, out_dir: Path,
             "exported_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "init_score_probe_spread": probe_spread,
             "n_trees": len(trees),
+            "top_gain_features": top_gain_features(metrics),
         },
     }
+    val = validation_block(metrics, name)
+    if val:
+        model_json["validation"] = val  # script-generated; JS must cite, never retype
 
     out_dir.mkdir(parents=True, exist_ok=True)
     model_path = out_dir / f"{name}.json"
@@ -225,25 +342,8 @@ def export(booster_path: Path, name: str, spec: dict, out_dir: Path,
     # Byte-exact write: LightGBM's model parser chokes on CRLF translation.
     ref_path.write_bytes(ref_text.encode("utf-8"))
 
-    # ---- manifest ----
-    manifest_path = out_dir / "manifest.json"
-    manifest = {"format_version": 1, "models": {}}
-    if manifest_path.exists():
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        manifest.setdefault("models", {})
-
-    trained_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    cv_summary = None
-    if metrics_path and Path(metrics_path).exists():
-        m = json.loads(Path(metrics_path).read_text(encoding="utf-8"))
-        cv = m.get("cv", {})
-        cv_summary = {
-            "oof_roc_auc": cv.get("oof_roc_auc"),
-            "fold_aucs": cv.get("fold_aucs"),
-            "trust_tier": cv.get("trust_tier"),
-            "n_rows": cv.get("n_rows"),
-            "subsampled": m.get("meta", {}).get("subsample"),
-        }
+    # ---- manifest (v2: FLAT top-level entries; tools/build_site.mjs validates every
+    # top-level object that references a .json file by requiring format+model_name) ----
 
     def rel(p: Path) -> str:
         try:
@@ -251,27 +351,64 @@ def export(booster_path: Path, name: str, spec: dict, out_dir: Path,
         except ValueError:
             return p.resolve().as_posix()
 
+    trained_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    cv_summary = None
+    if metrics:
+        cv = metrics.get("cv", {})
+        cv_summary = {
+            "oof_roc_auc": cv.get("oof_roc_auc"),
+            "fold_aucs": cv.get("fold_aucs"),
+            "trust_tier": cv.get("trust_tier"),
+            "n_rows": cv.get("n_rows"),
+            "subsampled": (metrics.get("meta") or {}).get("subsample"),
+        }
+
     entry = {
-        "file": rel(out_dir / f"{name}.json"),
+        "format": FORMAT,
+        "model_name": name,
+        "file": f"{name}.json",               # bare: siblings of manifest.json (docs/models/ copy-safe)
         "sha256": sha256_file(out_dir / f"{name}.json"),
         "size_bytes": (out_dir / f"{name}.json").stat().st_size,
-        "reference_model_file": rel(out_dir / f"{name}.lgb.txt"),
+        "reference_model_file": f"{name}.lgb.txt",  # parity reference; NOT web-shipped content
         "reference_sha256": sha256_file(out_dir / f"{name}.lgb.txt"),
         "task": task_of(dumped),
         "objective_link": "sigmoid" if task_of(dumped) == "binary" else "identity",
         "n_features": n_features,
         "trained_at_utc": trained_at,
-        "training_script": "src/ml/train_urgency.py",
+        "training_script": ((metrics or {}).get("meta") or {}).get("script", "src/ml/train_urgency.py"),
         "cv_metrics_summary": cv_summary,
+        "pedigree": pedigree_override or build_pedigree(metrics),
     }
     if parity_rows_csv:
         entry["parity"] = {
-            "rows_csv": rel(Path(parity_rows_csv)),
+            "rows_csv": rel(Path(parity_rows_csv)),   # training artifact stays repo-relative
             "spec": rel(spec_path) if spec_path else None,
             "seed": 42,
         }
-    manifest["models"][name] = entry
+
+    manifest_path = out_dir / "manifest.json"
+    manifest: dict = {}
+    if manifest_path.exists():
+        old = json.loads(manifest_path.read_text(encoding="utf-8"))
+        legacy = old.pop("models", None)
+        if isinstance(legacy, dict):  # migrate v1 nested manifests to flat v2
+            for k, v in legacy.items():
+                if isinstance(v, dict):
+                    old[k] = v
+        manifest = old
+    manifest["format_version"] = 2
+    manifest[name] = entry
     manifest["updated_at_utc"] = trained_at
+    if metrics:
+        existing = manifest.get("blind_spots") or []
+        for s in compute_blind_spots(metrics):
+            if s not in existing:
+                existing.append(s)
+        if existing:
+            manifest["blind_spots"] = existing
+    if extra_manifest:
+        for k, v in extra_manifest.items():
+            manifest[k] = v
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
     print(f"exported {model_path.name}: {len(trees)} trees, {n_features} features, "
@@ -294,12 +431,28 @@ def main() -> int:
     ap.add_argument("--parity-rows-csv", default=None,
                     help="raw-row CSV the parity harness samples for this model")
     ap.add_argument("--out-dir", default=str(REPO / "models"))
+    ap.add_argument("--manifest-extra", default=None,
+                    help="JSON string or @path to a JSON object merged into the manifest "
+                         "top level (e.g. rule-arm registration notes)")
+    ap.add_argument("--pedigree", default=None,
+                    help="JSON string or @path overriding the auto-derived pedigree for this "
+                         "entry (frozen shape: dataset/rows/cv_scheme/primary_metric/value/"
+                         "trust_tier)")
     args = ap.parse_args()
+
+    def load_json_arg(raw):
+        if raw.startswith("@"):
+            raw = Path(raw[1:]).read_text(encoding="utf-8")
+        return json.loads(raw)
+
+    extra = load_json_arg(args.manifest_extra) if args.manifest_extra else None
+    pedigree_override = load_json_arg(args.pedigree) if args.pedigree else None
 
     spec = json.loads(Path(args.spec).read_text(encoding="utf-8"))
     export(Path(args.booster), args.name, spec, Path(args.out_dir),
            Path(args.metrics) if args.metrics else None, args.parity_rows_csv,
-           spec_path=Path(args.spec))
+           spec_path=Path(args.spec), extra_manifest=extra,
+           pedigree_override=pedigree_override)
     return 0
 
 

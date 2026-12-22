@@ -103,12 +103,36 @@ def run_node_harness(model_path: Path, rows_path: Path, workdir: Path) -> list[f
     return json.loads(proc.stdout)
 
 
+def resolve_artifact(path_str: str, models_dir: Path) -> Path:
+    """Manifest v2 stores bare filenames (siblings of manifest.json); v1 stored
+    repo-relative paths. Absolute paths pass through. Bare names resolve next
+    to the manifest so docs/models/ copies work unchanged."""
+    p = Path(path_str)
+    if p.is_absolute():
+        return p
+    if "/" in path_str or "\\" in path_str:
+        return REPO / path_str
+    return models_dir / p.name
+
+
+def iter_manifest_entries(manifest: dict):
+    """Flat v2 entries (top-level objects with format/model_name) or legacy nested."""
+    legacy = manifest.get("models")
+    if isinstance(legacy, dict) and legacy:
+        yield from legacy.values()
+        return
+    for key, value in manifest.items():
+        if isinstance(value, dict) and ("format" in value or "parity" in value):
+            yield value
+
+
 def check_model(entry: dict, models_dir: Path, spec_path: Path, n: int,
                 seed: int, tol: float, workdir: Path,
                 inject_fraction: float = 0.0) -> dict:
-    name = entry["model_name"] if "model_name" in entry else Path(entry["file"]).stem
-    model_path = REPO / entry["file"]
-    ref_path = REPO / entry.get("reference_model_file", f"models/{name}.lgb.txt")
+    name = entry.get("model_name") or Path(entry["file"]).stem
+    model_path = resolve_artifact(entry["file"], models_dir)
+    ref_path = resolve_artifact(entry.get("reference_model_file", f"{name}.lgb.txt"),
+                                models_dir)
     rows_csv = REPO / entry["parity"]["rows_csv"]
     seed = int(entry["parity"].get("seed", seed))
 
@@ -180,7 +204,7 @@ def main() -> int:
         print(f"no manifest at {manifest_path}")
         return 1
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    entries = list(manifest.get("models", {}).values())
+    entries = list(iter_manifest_entries(manifest))
     if not entries:
         print("manifest lists no models")
         return 1
@@ -191,7 +215,7 @@ def main() -> int:
 
     results = []
     for entry in entries:
-        name = entry.get("file", "?")
+        name = entry.get("model_name") or entry.get("file", "?")
         if "parity" not in entry:
             print(f"[skip] {name}: manifest entry has no parity section")
             continue

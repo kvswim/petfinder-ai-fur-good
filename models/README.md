@@ -66,8 +66,43 @@ prediction (Gate G4, `tools/parity_test.py`) — no loosening allowed.
   that never saw missing values during training). Categorical misses are not
   imputed; they encode to `NaN` and follow `nan_dir`.
 - `missing_rules`: human-readable summary of the policy above.
+- `validation` (optional): holdout statistics copied by script from
+  `out/*_metrics.json` at export time (`oof_*`, shifted-holdout values, trust
+  tiers, and for classifiers a decile `calibration` report). JS consumers must
+  CITE these shipped numbers (e.g. interval half-widths) and never retype
+  hand-copied ones — the RSNA lesson applies to model artifacts too.
 - Only numeric `<=` splits exist in shipped models (the pipeline label-encodes
   categoricals); the exporter refuses trees containing categorical `==` splits.
+
+## Manifest v2 (flat) + pedigree + blind_spots
+
+`manifest.json` is FLAT: every model/artifact entry is a top-level key whose
+value carries `"format"` and `"model_name"` (required by
+`tools/build_site.mjs`, which validates any top-level object referencing a
+`.json` file). Metadata keys (`format_version`, `updated_at_utc`) are scalars
+and `blind_spots` is an array of honest limitation strings computed from the
+training metrics at export time.
+
+- `"file"` / `"reference_model_file"` are BARE filenames (siblings of
+  manifest.json) so `build_site.mjs` can copy everything into `docs/models/`
+  with no path rewriting. Only `*.json` files are copied — the `.lgb.txt`
+  parity reference never ships to the web bundle.
+- Every model entry carries a `pedigree` object: `{dataset, rows, cv_scheme,
+  primary_metric, value, trust_tier}` (auto-derived from `out/*_metrics.json`).
+- Training-artifact paths that stay in `out/` (parity rows, feature specs) are
+  repo-relative.
+
+## Appeal arm status — rule-based (Gate G1 failed)
+
+There is deliberately NO appeal gbdt-v1 ensemble: Gate G1's pre-registered bar
+was ensemble-mean OOF Spearman >= 0.30 on the pawpularity composition flags;
+observed 0.0299 (ensemble RMSE 20.63 >= mean-baseline 20.59). Per protocol the
+rule-based arm ships instead: `m2_appeal_rules.json` (`format:
+"appeal-rules-v1"`) holds OLS coefficients fit on the 12 flags, photo defaults
+(training modes), and a fixed honest band half-width = the linear model's own
+OOF RMSE. `docs/js/inference_api.js` reports this arm as "rule-based" and will
+pick up a `gbdt-v1-ensemble` entry automatically if one is ever exported
+(mean = score, std = band half-width).
 
 ## Regenerating
 
@@ -81,3 +116,11 @@ prediction (Gate G4, `tools/parity_test.py`) — no loosening allowed.
 ```
 
 Nothing in `models/` is hand-edited; `manifest.json` sha256s detect drift.
+
+## Deploy path
+
+`tools/build_site.mjs` (owned by the web workstream) validates this manifest
+and copies `*.json` + manifest into `docs/models/`; the site's
+`docs/js/inference_api.js` loads them same-origin (`../models/`), with a
+settable base path for Node tests. `patronMatch` is a stub that throws
+"M3 pending" until the donor model ships in a later authorized turn.
