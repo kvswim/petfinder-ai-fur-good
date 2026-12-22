@@ -3,9 +3,12 @@
 //
 //   (a) If repo-root models/ contains model *.json files + manifest.json, validate the
 //       manifest and copy them into docs/models/; otherwise leave the mock assets untouched.
+//       Every copied artifact's sha256 is verified against its manifest entry, and every
+//       manifest-referenced .json must exist in repo-root models/ (fail loudly otherwise).
 //   (b) Measure docs/ payload bytes per directory -> out/bundle_sizes.json.
 //   (c) Print a short summary.
 
+import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile, mkdir, copyFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -78,6 +81,20 @@ async function syncModels() {
     process.exit(1);
   }
 
+  // Referential integrity: every .json the manifest references must exist in root models/.
+  const missingRefs = [];
+  for (const [key, entry] of fileEntries) {
+    if (typeof entry.file === "string" && entry.file.endsWith(".json")) {
+      const base = entry.file.replace(/^.*[\\/]/, "");
+      if (!modelFiles.includes(base) && base !== "manifest.json") missingRefs.push(`${key ?? "(anon)"} -> ${entry.file}`);
+    }
+  }
+  if (missingRefs.length) {
+    console.error("ERROR: manifest references .json files missing from models/:");
+    for (const m of missingRefs) console.error("  - " + m);
+    process.exit(1);
+  }
+
   await mkdir(MODELS_DEST, { recursive: true });
   copiedFiles = [];
   for (const f of [...modelFiles, "manifest.json"]) {
@@ -85,7 +102,36 @@ async function syncModels() {
     await copyFile(path.join(MODELS_SRC, f), dest);
     copiedFiles.push(f);
   }
-  copyNote = `Copied ${copiedFiles.length} artifact file(s) from models/ into docs/models/ (manifest validated).`;
+
+  // sha256 verification: every manifest entry with a file+sha256 must match BOTH the
+  // source and the copied artifact. Fail loudly listing all mismatches.
+  const hashMismatches = [];
+  let verified = 0;
+  for (const [key, entry] of fileEntries) {
+    if (typeof entry.file !== "string" || typeof entry.sha256 !== "string") continue; // no hash shipped: nothing to verify
+    const base = entry.file.replace(/^.*[\\/]/, "");
+    for (const where of ["source", "copy"]) {
+      const p = where === "source" ? path.join(MODELS_SRC, base) : path.join(MODELS_DEST, base);
+      let actual;
+      try {
+        actual = createHash("sha256").update(await readFile(p)).digest("hex");
+      } catch (e) {
+        hashMismatches.push(`${key} (${where}: ${base}): unreadable — ${e.message}`);
+        continue;
+      }
+      if (actual !== entry.sha256) {
+        hashMismatches.push(`${key} (${where}: ${base}): sha256 ${actual.slice(0, 16)}… != manifest ${entry.sha256.slice(0, 16)}…`);
+      } else if (where === "copy") {
+        verified++;
+      }
+    }
+  }
+  if (hashMismatches.length) {
+    console.error("ERROR: sha256 verification FAILED:");
+    for (const m of hashMismatches) console.error("  - " + m);
+    process.exit(1);
+  }
+  copyNote = `Copied ${copiedFiles.length} artifact file(s) from models/ into docs/models/ (manifest validated; sha256 verified: ${verified}).`;
 }
 
 // ---------- (b) payload measurement ----------
