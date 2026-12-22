@@ -65,6 +65,36 @@ export function flaggedEvents(events) {
   return events.filter((e) => Array.isArray(e.flags) && e.flags.length > 0);
 }
 
+// Deterministic burst injection for the "Simulate bot burst" demo button.
+// Same sessionId/startTs/count -> identical events; all are flagged with reasons.
+export function makeBotBurst(sessionId = "s-burst-demo", startTs = Date.UTC(2026, 0, 1, 18, 30, 0), count = 12) {
+  const rng = makeRng(hashSeed(String(sessionId) + ":" + startTs + ":" + count));
+  const events = [];
+  let ts = startTs;
+  for (let i = 0; i < count; i++) {
+    const gapMs = 80 + Math.floor(rng() * 170); // sub-human: always < 250 ms
+    ts += gapMs;
+    const event = i === 3 || i === 4 ? "fill_form" : i % 3 === 0 ? "page_view" : "pledge_click";
+    const flags = ["sub-human inter-event interval (" + gapMs + " ms)", "burst of requests from same session"];
+    if (event === "fill_form") {
+      const fillMs = 50 + Math.floor(rng() * 400); // impossible form-fill timing
+      ts += fillMs;
+      flags.push("form filled in " + fillMs + " ms (below " + FORM_FILL_MIN_MS + " ms human floor)");
+    }
+    events.push({ event, ts, session: sessionId, flags });
+  }
+  return events;
+}
+
+function hashSeed(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
 // Render the safety panel into container element `el` (id defined in dashboard.html).
 // Returns a small summary object. Pure aside from writing el.innerHTML/textContent.
 export function renderSafetyPanel(events, el) {

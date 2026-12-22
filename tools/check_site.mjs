@@ -23,7 +23,9 @@ const PAGES = ["index.html", "dashboard.html", "campaign.html"];
 const PURE_MODULES = [
   "js/data.js",
   "js/mock_inference.js",
-  "js/app.js", // imports the active inference impl via config flag
+  "js/photo_lab.js",
+  "js/provenance.js",
+  "js/app.js", // imports the active inference impls via config flag (v1 + v2)
   "js/donors.js",
   "js/bots.js",
   "js/checkout.js",
@@ -236,6 +238,124 @@ async function checkLunaFixture() {
   }
 }
 
+// ---------- Contract v2 checks (photo_lab.js mocks) ----------
+async function checkContractV2() {
+  try {
+    const dataUrl = pathToFileURL(path.join(DOCS, "js", "data.js")).href;
+    const labUrl = pathToFileURL(path.join(DOCS, "js", "photo_lab.js")).href;
+    const provUrl = pathToFileURL(path.join(DOCS, "js", "provenance.js")).href;
+    const { FIXTURE_PETS } = await import(dataUrl);
+    const lab = await import(labUrl);
+    const luna = FIXTURE_PETS.find((p) => p.id === "luna");
+
+    // --- scoreAppealWithBand: determinism + band containment ---
+    const overrides = { Focus: 0, Blur: 1 };
+    const r1 = lab.scoreAppealWithBand(luna, overrides);
+    const r2 = lab.scoreAppealWithBand(luna, overrides);
+    record(
+      "photoLab scoreAppealWithBand deterministic (same overrides twice)",
+      JSON.stringify(r1) === JSON.stringify(r2),
+      `score=${r1.score} band=[${r1.band}]`
+    );
+    const bandOk = [ {}, { Focus: 0 }, { Blur: 1 }, { Eyes: 0, Face: 0, "Near-Action": 1 }, overrides ]
+      .every((ov) => {
+        const r = lab.scoreAppealWithBand(luna, ov);
+        return Number.isFinite(r.score) && r.band[0] <= r.score && r.score <= r.band[1];
+      });
+    record("photoLab band contains score across override sets", bandOk);
+
+    // --- exactly 3 tips at all-flag extremes ---
+    const allZero = Object.fromEntries(lab.PHOTO_FLAGS.map((f) => [f, 0]));
+    const allOne = Object.fromEntries(lab.PHOTO_FLAGS.map((f) => [f, 1]));
+    const tipCounts = [allZero, allOne].map((ov) => lab.scoreAppealWithBand(luna, ov).tips.length);
+    record("photoLab exactly 3 tips at all-0 and all-1 extremes", tipCounts[0] === 3 && tipCounts[1] === 3, `counts=${tipCounts.join(",")}`);
+
+    // --- triage: visibility-only for cute/strong/calm, fundraise for severe ---
+    const cute = {
+      id: "cute-test", name: "Button", species: "dog", age_years: 2, breed: "Corgi Mix",
+      colors: ["brown", "white", "black"], gender: "male", photo: "img/mochi.svg",
+      description: "Button is a bright 2-year-old Corgi mix who loves the beach, fetches every single time, and greets every volunteer at the fence with total joy. His story raises plenty of funds already.",
+    };
+    const severe = {
+      id: "severe-test", name: "Grizzles", species: "cat", age_years: 13, breed: "", colors: [],
+      gender: "unknown", photo: null, description: "short",
+    };
+    const tCute = lab.triage(cute);
+    const tSevere = lab.triage(severe);
+    record(
+      "triage: cute high-appeal low-urgency profile -> visibility-only with RM0 reason code",
+      tCute.intervention === "visibility-only" && tCute.reason_codes.some((c) => /RM0|do not spend donor money/i.test(c)),
+      `intervention=${tCute.intervention}`
+    );
+    record(
+      "triage: severe profile -> fundraise",
+      tSevere.intervention === "fundraise",
+      `intervention=${tSevere.intervention}, codes=${tSevere.reason_codes.length}`
+    );
+
+    // --- patronMatch: deterministic, sane weekly_amount, all pets ranked ---
+    const persona = { archetype: "Test Persona", weights: { social: 0.25, causal: 0.25, recurring: 0.25, oneoff: 0.25 } };
+    const m1 = lab.patronMatch(null, persona);
+    const m2 = lab.patronMatch(null, persona);
+    const sane = m1.every((r) => Number.isFinite(r.weekly_amount) && r.weekly_amount >= 1 && r.weekly_amount <= 50 && typeof r.fit_reason === "string" && r.fit_reason.length > 0);
+    record(
+      "patronMatch deterministic with sane weekly_amount and fit reasons",
+      JSON.stringify(m1) === JSON.stringify(m2) && sane && m1.length === FIXTURE_PETS.length,
+      `n=${m1.length}, amounts=[${m1.map((r) => r.weekly_amount).join(",")}]`
+    );
+
+    // Invalid personas must throw (contract guard), deterministically.
+    let threw = false;
+    try { lab.patronMatch(null, { archetype: "x", weights: { social: 2, causal: 0, recurring: 0, oneoff: 0 } }); } catch { threw = true; }
+    record("patronMatch rejects out-of-range persona weights", threw);
+
+    // --- provenance badge renders non-empty text (minimal DOM stub, no deps) ---
+    const prov = await import(provUrl);
+    const savedDoc = globalThis.document;
+    try {
+      const makeEl = () => ({
+        children: [], className: "", title: "", tabIndex: 0, _text: "",
+        classList: { classes: new Set(), add(c) { this.classes.add(c); } },
+        appendChild(child) { this.children.push(child); return child; },
+        get textContent() { return this._text; },
+        set textContent(v) { this._text = v; this.children.length = 0; },
+      });
+      globalThis.document = { createElement: () => makeEl() };
+      const pedigree = {
+        dataset: "petfinder-adoption-prediction", rows: 14993,
+        cv_scheme: "StratifiedGroupKFold(5)", primary_metric: "ROC AUC", value: 0.78, trust_tier: "holdout",
+      };
+      const host = makeEl();
+      const text = prov.renderProvenanceBadge(host, pedigree);
+      record("provenance badge renders non-empty text with metric + tier", typeof text === "string" && text.length > 0 && /ROC AUC/.test(text) && /holdout/.test(text), `text="${text}"`);
+      // Missing-pedigree path still renders (degrades, never throws).
+      const host2 = makeEl();
+      const t2 = prov.renderProvenanceBadge(host2, null);
+      record("provenance badge degrades gracefully without pedigree", typeof t2 === "string" && t2.length > 0, `text="${t2}"`);
+    } finally {
+      if (savedDoc === undefined) delete globalThis.document;
+      else globalThis.document = savedDoc;
+    }
+
+    // --- reconcile() strict-mode guard ---
+    let recThrew = false;
+    try { lab.reconcile(["Focus", "Eyes"], true); } catch { recThrew = true; }
+    const recOk = lab.reconcile([...lab.PHOTO_FLAGS], true).ok === true;
+    record("photo_lab reconcile() strict guard throws on mismatch, accepts canonical list", recThrew && recOk);
+
+    // --- manifest carries pedigree objects + blind spots (format-conformant) ---
+    const manifest = JSON.parse(await readFile(path.join(DOCS, "models", "mock_manifest.json"), "utf8"));
+    const keys = ["dataset", "rows", "cv_scheme", "primary_metric", "value", "trust_tier"];
+    const pedOk = ["urgency", "appeal"].every((k) => {
+      const ped = manifest.models?.[k]?.pedigree;
+      return ped && keys.every((key) => key in ped);
+    });
+    record("mock_manifest has pedigree objects for urgency+appeal and blind_spots list", pedOk && Array.isArray(manifest.blind_spots) && manifest.blind_spots.length >= 2);
+  } catch (e) {
+    record("Contract v2 checks", false, e.message);
+  }
+}
+
 // ---------- main ----------
 let server = null;
 try {
@@ -257,6 +377,7 @@ try {
 
   await checkModuleImports();
   await checkLunaFixture();
+  await checkContractV2();
 } catch (e) {
   record("checker runtime", false, e.stack || e.message);
 } finally {

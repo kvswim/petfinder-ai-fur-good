@@ -117,12 +117,38 @@
       <section class="card" id="appeal-card"></section>
     </div>
     <section class="card" id="tiers-card"></section>
+    <section class="card" id="triage-card" hidden></section>
     <p><button type="button" class="btn" id="publish" disabled>Publish campaign</button></p>
   </div>
 
-  <section class="card" id="safety-panel" aria-live="polite">
-    <h2>Traffic safety panel (simulated)</h2>
-    <p class="muted">Loading simulated traffic…</p>
+  <section class="card" id="photo-lab">
+    <h2>Photo Lab — counterfactual appeal simulator</h2>
+    <p class="muted" id="photo-lab-hint"></p>
+    <fieldset>
+      <legend>Composition flags (toggle to scrub the prediction)</legend>
+      <div class="chips" id="photo-lab-flags"></div>
+    </fieldset>
+    <div id="photo-lab-result" aria-live="polite"></div>
+  </section>
+
+  <section class="card" id="patron-match">
+    <h2>Patron Match — donor-persona matching</h2>
+    <p>Take the 5-question giving-style quiz to see which pets suit your giving style, with suggested weekly sponsorship amounts. Synthetic-layer demo; provenance is labeled in the results.</p>
+    <button type="button" class="btn" id="patron-quiz-btn">Start the quiz</button>
+    <div id="patron-results" aria-live="polite"></div>
+  </section>
+
+  <section class="card" id="humility-panel" aria-live="polite"></section>
+
+  <section class="card safety-card">
+    <p>
+      <button type="button" class="btn secondary" id="bot-burst-btn">Simulate bot burst</button>
+      <span class="muted">Injects a deterministic burst of flagged traffic into the panel below.</span>
+    </p>
+    <div id="safety-panel" aria-live="polite">
+      <h2>Traffic safety panel (simulated)</h2>
+      <p class="muted">Loading simulated traffic…</p>
+    </div>
   </section>
 </main>
 

@@ -1,11 +1,50 @@
 {
   "format": "gbdt-v1",
-  "version": "mock-0.1.0",
+  "version": "mock-0.2.0",
   "generated_at": "2026-12-21T00:00:00Z",
-  "note": "Mock manifest so docs/js/inference_api.js can load from docs/models/ without path changes when the real workstream swaps USE_MOCK.",
+  "note": "Mock manifest so docs/js/inference_api.js can load from docs/models/ without path changes when the real workstream swaps USE_MOCK. Pedigree values are FAKE but format-conformant; real ones arrive with models/manifest.json at deploy.",
   "models": {
-    "urgency": { "file": "mock_urgency.gbdt-v1.json", "target": "urgency_score" },
-    "appeal": { "file": "mock_appeal.gbdt-v1.json", "target": "appeal_score" }
+    "urgency": {
+      "file": "mock_urgency.gbdt-v1.json",
+      "target": "urgency_score",
+      "pedigree": {
+        "dataset": "petfinder-adoption-prediction (MOCK PLACEHOLDER)",
+        "rows": 14993,
+        "cv_scheme": "StratifiedGroupKFold(5) by RescuerID (MOCK)",
+        "primary_metric": "ROC AUC",
+        "value": 0.78,
+        "trust_tier": "mock-placeholder"
+      }
+    },
+    "appeal": {
+      "file": "mock_appeal.gbdt-v1.json",
+      "target": "appeal_score",
+      "pedigree": {
+        "dataset": "petfinder-pawpularity-score (MOCK PLACEHOLDER)",
+        "rows": 9912,
+        "cv_scheme": "5-fold random CV (MOCK)",
+        "primary_metric": "Spearman rho",
+        "value": 0.34,
+        "trust_tier": "mock-placeholder"
+      }
+    },
+    "donor_response": {
+      "file": null,
+      "target": "p_donate",
+      "pedigree": {
+        "dataset": "src/ml/synthetic_donors.py seeded generator (MOCK PLACEHOLDER)",
+        "rows": 0,
+        "cv_scheme": "shifted holdout regime B (MOCK)",
+        "primary_metric": "log loss",
+        "value": null,
+        "trust_tier": "synthetic-untrained"
+      }
+    }
   },
-  "features": ["age_years", "desc_len", "species_cat", "species_dog", "colors_n", "has_photo"]
+  "features": ["age_years", "desc_len", "species_cat", "species_dog", "colors_n", "has_photo"],
+  "blind_spots": [
+    "MOCK: underperforms on 'other'-species listings — few training rows, wider prediction bands.",
+    "MOCK: senior-pet miss rate is higher than the global average; treat scores above 8 years with caution.",
+    "MOCK: appeal model is uncalibrated for group photos — single-subject listings only."
+  ]
 }
