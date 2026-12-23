@@ -1,13 +1,13 @@
 {
-  "timestamp_utc": "2026-12-23T07:44:43Z",
-  "files_total": 54,
-  "bytes_total": 1963557,
+  "timestamp_utc": "2026-12-23T08:14:24Z",
+  "files_total": 59,
+  "bytes_total": 2047379,
   "by_dir": {
-    "models": 1370516,
+    "models": 1405091,
     "img": 377880,
-    "js": 179602,
-    "(root)": 27229,
-    "css": 8330
+    "js": 214863,
+    "(root)": 40392,
+    "css": 9153
   },
   "notes": "Static-site payload measured with fs.stat sizes (bytes). GitHub Pages budget target: < 2 MB. docs/screenshots/ excluded from this measurement (generated video-plan/UAT media, gitignored; regenerate with tools/capture_screenshots.mjs). Real model artifacts copied from models/ this run."
 }

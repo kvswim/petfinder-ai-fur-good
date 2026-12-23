@@ -193,6 +193,40 @@ async function main() {
     results.push({ file: "s02_photolab_provenance_hover_kuro.png", state: "provenance frame", status: "skipped", detail: "--only filter" });
   }
 
+  // ---------- D2. P4-surfaces: urgency board + honesty table element frames (s08, s10) ----------
+  await page.waitForFunction(() => document.querySelectorAll("#urgency-board-host tbody tr").length === 28, null, { timeout: 15000 });
+  const boardMono = await page.$$eval("#urgency-board-host tbody tr", (trs) => {
+    const scores = trs.map((tr) => Number(tr.children[2].textContent));
+    return scores.every((s, i) => i === 0 || scores[i - 1] >= s);
+  });
+  if (!boardMono) throw new Error("s08: urgency board is not monotone descending in the DOM");
+  await shot("s08_urgency_board.png", "Urgency board — 28 rows (16 roster + 12 listings), urgency-desc monotone asserted in DOM, cohort-context line from triage_policy.json", page.locator("#urgency-board"));
+
+  const honestyRows = await page.$$eval("#honesty-section tbody tr", (trs) => trs.length);
+  if (honestyRows < 3) throw new Error(`s10: expected >=3 honesty rows, found ${honestyRows}`);
+  await shot("s10_honesty_close.png", `Honesty table close — ${honestyRows} verbatim Real/Simulated/Not-claimed rows from the generated writeup replica`, page.locator("#honesty-section"));
+
+  // ---------- D3. demo corner: Pixel -> visibility-only (s03), Kuro -> photo-help + route (s04) ----------
+  await page.click('#demo-chips [data-chip="demo-showcase-calm"]');
+  await page.waitForSelector("#triage-card:not([hidden]) .badge.intervention-visibility-only", { timeout: 15000 });
+  const rm0Text = await page.textContent("#triage-card");
+  if (!/RM0/.test(rm0Text)) throw new Error("s03: visibility-only triage card must carry the RM0 cost note");
+  const demoNoteVisible = await page.$eval("#demo-note", (n) => !n.hidden && n.textContent.length > 0);
+  if (!demoNoteVisible) throw new Error("s03: staged-profile honesty note (#demo-note) not visible");
+  await shot("s03_triage_decline_pixel.png", "Demo corner: Pixel staged -> triage declines fundraising (visibility-only badge + RM0 note asserted; #demo-note passthrough disclosure visible)", page.locator("#triage-card"));
+
+  await page.click('#demo-chips [data-chip="demo-neglected-lowlight"]');
+  await page.waitForSelector("#triage-card:not([hidden]) .badge.intervention-photo-help", { timeout: 15000 });
+  await page.waitForSelector("#triage-route-lab", { timeout: 5000 });
+  await shot("s04_triage_route_kuro_photohelp.png", "Demo corner: Kuro staged -> photo-help triage with 'Route me to the Photo Lab' button visible", page.locator("#triage-card"));
+  // route button actually routes: scrolls to the lab and focuses the first flag checkbox
+  await page.click("#triage-route-lab");
+  const routedFocus = await page.evaluate(() => {
+    const a = document.activeElement;
+    return !!a && a.name === "pflags" && !!a.closest("#photo-lab-flags");
+  });
+  if (!routedFocus) throw new Error("s04: route button did not focus the first Photo Lab flag checkbox");
+
   // ---------- E. patron quiz -> Luna first (s05) ----------
   await page.click("#patron-quiz-btn");
   await page.waitForSelector(".modal-backdrop input[name='quiz-0']", { timeout: 10000 });
@@ -255,7 +289,39 @@ async function main() {
   await page.locator(".modal-backdrop button[type='submit']").first().click();
   await page.waitForFunction(() => (document.getElementById("streak-line") || {}).textContent !== "", null, { timeout: 10000 });
   await page.locator(".progress-track").scrollIntoViewIfNeeded();
-  await shot("extra_post_pledge_campaign.png", "Campaign immediately after simulated pledge — progress raised + donor streak line (Donor Home page does not exist in shipped UI)", null);
+  await shot("extra_post_pledge_campaign.png", "Campaign immediately after simulated pledge — progress raised + donor streak line + Donor-home CTA revealed", null);
+
+  // ---------- J2. post-pledge CTA -> donor home, week-1 state (s06b) ----------
+  await page.waitForSelector("#donor-cta:not([hidden])", { timeout: 5000 });
+  await page.click("#donor-cta a");
+  await page.waitForURL(/donor\.html/, { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelectorAll("#donor-receipts tbody tr").length >= 1, null, { timeout: 15000 });
+  const week1Streak = await page.textContent("#donor-streak");
+  if (!/1 day/.test(week1Streak)) throw new Error(`s06b: expected 1-day streak on donor home, got "${week1Streak.slice(0, 80)}"`);
+  // resurface panel must have loaded before the frame (same localStorage session)
+  await page.waitForFunction(() => document.querySelectorAll("#donor-resurface-host tbody tr").length === 10, null, { timeout: 15000 });
+  await shot("s06b_streak_week1_donorhome.png", "Donor home right after the week-1 pledge — 1-day streak line + receipt row + resurface panel loaded (streak asserted in DOM)", null);
+
+  // ---------- J3. seeded return visit, week-2 state (s07) ----------
+  // script.md S7 sanctions a "fresh seeded session" for the week-later state: seed 8 consecutive
+  // UTC-day pledges (today + prior 7) under this browser's donor id, then reload.
+  await page.evaluate(() => {
+    const now = Date.now();
+    const day = 86400000;
+    const rows = [];
+    for (let k = 0; k < 8; k++) rows.push({ donorId: "donor-week2", petId: "luna", amount: 25, ts: now - k * day });
+    localStorage.setItem("brightpaws.pledges.v1", JSON.stringify(rows));
+    localStorage.setItem("brightpaws.mydonor.v1", "donor-week2");
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => {
+    const s = document.getElementById("donor-streak");
+    return s && /8 days/.test(s.textContent);
+  }, null, { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelectorAll("#donor-resurface-host tbody tr").length === 10, null, { timeout: 15000 });
+  const panelText = await page.textContent("#donor-resurface");
+  if (!/Weak-signal honesty line/.test(panelText)) throw new Error("s07: resurface panel missing the verbatim weak-signal honesty line");
+  await shot("s07_resurface_panel_week2.png", "Donor home on a seeded week-2 return visit — 8-day streak asserted + top-10 resurface rows with heuristic-labeled asks, verbatim pedigree + weak-signal honesty lines", page.locator("#donor-resurface"));
 
   // ---------- K. #raw= real listing with attribution (s16) ----------
   // about:blank first: a hash-only goto on the same URL would NOT reload the page,

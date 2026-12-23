@@ -45,6 +45,27 @@ Or run any static server rooted at `docs/`. Automated equivalents live in
    intervals, request bursts, impossible form-fill timings); flagged rows list each reason.
 9. **Empty state** — Open bare `campaign.html` with no `#p=` fragment.
    *Expected:* friendly "No campaign loaded" card linking back to the dashboard and landing page.
+10. **Demo corner triage branches** — On `dashboard.html`, use the **Demo corner** chips: click
+    *Pixel*, then *Kuro*, then *Severe adverse vector*.
+    *Expected:* Pixel stages his exact roster vector → triage card shows **visibility-only** with
+    the RM0 cost note; Kuro → **photo-help** with a "Route me to the Photo Lab →" button that
+    scrolls to the Photo Lab and focuses the first flag checkbox; severe → **fundraise** and
+    **Publish disabled** (the fixture has no publishable roster identity). Each staged run shows
+    an honesty note explaining passthrough scoring; editing any form field reverts to friendly
+    mapping on the next analysis.
+11. **Donor home** — After the step-5 pledge, the campaign reveals **View your donor home →**;
+    click it (the nav has a Donor home link on every page too).
+    *Expected:* your streak line + a receipts table (date, pet, RM amount) labeled simulated;
+    below it the resurface panel ranks the top 10 seeded synthetic donors by churn risk —
+    every suggested ask carries a "heuristic — not a model output" badge, with the sample's
+    verbatim provenance and the churn model's weak-signal honesty line attached. If the sample
+    or model fails to load, an honest "panel unavailable" notice appears instead of fake rows.
+12. **Urgency board + honesty table** — On `dashboard.html`, inspect the **Urgency board** and
+    the **Real / Simulated / Not claimed** section.
+    *Expected:* one sortable table ranking all 28 profiles (16 roster + 12 starter listings) by
+    m1_urgency, descending by default; clicking a column header re-sorts; the cohort-context line
+    quotes `triage_policy.json` quantiles. The honesty section shows the writeup's table verbatim
+    (cells stay in the source language — they are artifact text).
 
 ## Notes
 
