@@ -71,6 +71,10 @@ today. If GitHub's Jekyll processing interferes, the agent adds an empty `.nojek
    parse the duration as 180.020 s — AAC encoder tail padding that cannot be trimmed losslessly. The
    picture content is exactly 4320 frames @ 24 fps; the extra ~20 ms is expected and harmless.
 
+   Caption sub-step: also upload the caption track video/brightpaws_walkthrough.srt via YouTube
+   Studio → Subtitles (single end-to-end file, absolute timestamps, auto-merged by tools/make_video.py);
+   verify captions display while logged out.
+
 Dependency note (updated 2026-12): step 7 no longer depends on steps 1–4 — the MP4 already exists with
 URL-free artifact-sourced end cards, so the upload waits only on Kyle's review. An optional post-deploy
 refresh remains available via item 1 step 3 (re-cut of the s11 end card against the live URL) if desired
