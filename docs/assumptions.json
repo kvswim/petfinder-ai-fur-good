@@ -1,0 +1,69 @@
+{
+  "generated_utc": "2026-12-23T08:19:18Z",
+  "captured_note": "prices captured 2026-12-23 from vendor pricing pages; values reviewed by project owner",
+  "tokens": {
+    "api_hosting_month": {
+      "value": 5,
+      "unit": "USD/month",
+      "source_url": "https://www.cloudflare.com/plans/developer-platform/",
+      "captured_utc": "2026-12-23",
+      "notes": "Cloudflare Workers Paid baseline $5/mo incl. 10M requests; overage $0.30 per additional million requests, CPU $0.02 per additional million ms. Lambda alternative: $0 while under the free tier (1M requests + 400k GB-seconds/month), then $0.20 per million requests plus compute at ~$0.0000166667 per GB-second example rate (https://aws.amazon.com/lambda/pricing/, captured 2026-12-23)."
+    },
+    "api_price_per_analysis": {
+      "value": 0.001125,
+      "unit": "USD/analysis",
+      "source_url": "https://ai.google.dev/gemini-api/docs/pricing",
+      "captured_utc": "2026-12-23",
+      "notes": "Honest worst-case comparator: Gemini 3.8 Flash post-increase rates ($1.50 input / $7.50 output per 1M tokens effective 2027-01-01, inside the judging window) for a text-only call of ~250 input tokens (~100 system + ~150 listing) and ~100 output tokens: (250/1M x 1.50) + (100/1M x 7.50) = $0.001125. Documented floor: OpenAI gpt-6-luna Standard $0.10/$0.50 per 1M gives (250/1M x 0.10) + (100/1M x 0.50) = $0.000075 per analysis (https://platform.openai.com/docs/pricing, captured 2026-12-23). Gemini 3.5 Flash-Lite Paid sits between: ~$0.000325. Vision/photo variants cost more per call (see image_tokens_per_photo). At demo scale both options are single-digit dollars/month; the writeup states Option B is chosen for operations, privacy, and quota-independence, not unit price."
+    },
+    "api_maint_hours": {
+      "value": "4-8",
+      "unit": "hours/month, team estimate not survey data",
+      "source_url": "https://ai.google.dev/gemini-api/docs/pricing",
+      "captured_utc": "2026-12-23",
+      "notes": "Range for API-integration upkeep: key rotation, quota monitoring, SDK/version updates, and vendor model migrations. Structural evidence: the Gemini pricing page links its deprecation docs and marks gemini-2.5-flash-image deprecated with scheduled shutdown, so hosted-model versions rotate on a published schedule. No public quantitative survey of small-team maintenance hours was found; range is labeled an estimate in the writeup."
+    },
+    "self_maint_hours": {
+      "value": "0-2",
+      "unit": "hours/month, team estimate not survey data",
+      "source_url": "https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages",
+      "captured_utc": "2026-12-23",
+      "notes": "Range for static-site upkeep: dependency refreshes and occasional redeploys; no application runtime to patch. Evidence: GitHub Pages docs describe a static-file hosting service served from the repository (page publishes no price or bandwidth figures); Cloudflare's plans page describes its platform as 'Maintenance-free infrastructure that scales automatically' (https://www.cloudflare.com/plans/developer-platform/). Range is labeled an estimate, not survey data."
+    },
+    "cdn_per_gb": {
+      "value": null,
+      "unit": "USD/GB",
+      "source_url": "https://www.cloudflare.com/plans/developer-platform/",
+      "captured_utc": "2026-12-23",
+      "notes": "No public per-GB figure was capturable for the priced comparator: Cloudflare Workers Paid bills overage as $0.30 per million requests and $0.02 per million CPU-ms, with no per-GB egress charge listed on its pricing page. The rendered AWS Lambda pricing page showed request/GB-second/free-tier tables but no internet-egress $/GB figure. Honest handling: treat bandwidth as $0 at demo scale under the Cloudflare comparator (request-based units instead) and state that plainly in the writeup rather than citing an unsourced GB price."
+    },
+    "price_capture_date": {
+      "value": "2026-12-23",
+      "unit": "ISO date",
+      "source_url": "https://ai.google.dev/gemini-api/docs/pricing",
+      "captured_utc": "2026-12-23",
+      "notes": "Capture date for all three vendors: Gemini (ai.google.dev/gemini-api/docs/pricing), OpenAI (platform.openai.com/docs/pricing), Cloudflare Workers and AWS Lambda pricing pages, all captured 2026-12-23. Writeup must restate that free tiers and list prices change."
+    },
+    "image_tokens_per_photo": {
+      "value": null,
+      "unit": "tokens per photo",
+      "source_url": "https://ai.google.dev/gemini-api/docs/pricing",
+      "captured_utc": "2026-12-23",
+      "notes": "Per-photo token figures not published on captured pages; vision variant costs more per call - stated qualitatively in writeup. The only image-token figure found on the fetched Gemini page belonged to an image-generation model section and was not repurposed."
+    },
+    "cover_image_path": {
+      "value": null,
+      "unit": "repo-relative path",
+      "source_url": null,
+      "captured_utc": "2026-12-23",
+      "notes": "Not a web-sourced value; pending P6 asset decision. Fill with the final cover image path (e.g. docs/img/...) when the asset exists."
+    },
+    "notebook_slug_confirm": {
+      "value": "kvswim/petfinder-fur-good-entry",
+      "unit": "kaggle kernel slug",
+      "source_url": "https://www.kaggle.com/code/kvswim/petfinder-fur-good-entry",
+      "captured_utc": "2026-12-23",
+      "notes": "Confirmed via kaggle kernels URL; exists private at capture time. Provenance caveat recorded by the audit agent: this workspace's kaggle CLI was unauthenticated at the 2026-12-23 audit run, so existence/privacy state is owner-supplied, not tool-verified here. Eligibility requires the kernel public at submission."
+    }
+  }
+}
