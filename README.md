@@ -4,11 +4,11 @@ Entry to the Kaggle Research Hackathon **"PetFinder.my - AI Fur Good"** (https:/
 
 **What it is.** A fully static website with no backend. All machine learning runs in the visitor's browser from small exported model files, hosted free on GitHub Pages. Rescuers get ML-driven campaign pages (long-stay urgency scoring, photo appeal tips, donation-tier recommendations); donors get a giving loop with streaks and re-engagement for past donors; operators get a bot/abuse filter over pledge traffic.
 
-**Models (all classical CPU-trained LightGBM/scikit-learn):**
-1. **M1 Urgency** (real data: PetFinder adoption-prediction CSVs) - long-stay risk per pet profile, validated with grouped cross-validation by rescuer.
-2. **M2 Appeal** (real data: Pawpularity metadata CSVs) - photo appeal score plus improvement tips.
-3. **M3 Donor response** (documented synthetic donor logs) - donation propensity and churn risk powering tier recommendations and the re-engagement ranking; validated primarily on a shifted holdout.
-4. **M4 Bot filter** (simulated pledge traffic) - isolation-forest plus rules ensemble flagging abusive events.
+**Models (classical CPU-only training; LightGBM/scikit-learn where a learned model ships — gate decisions in `experiments/ledger.md` govern what actually shipped):**
+1. **M1 Urgency** (real data: PetFinder adoption-prediction CSVs) - long-stay risk per pet profile, validated with grouped cross-validation by rescuer. Shipped (OOF ROC AUC 0.6851).
+2. **M2 Appeal** (real data: Pawpularity metadata CSVs) - a learned ensemble FAILED its pre-registered gate (G1: OOF Spearman 0.0299 vs the 0.30 floor — an honest null result, reported not tuned), so what ships is the rule-based appeal-and-tips arm fitted on the same 12 composition flags; the UI labels it "rule-based" and offers ranking guidance, never a popularity forecast.
+3. **M3 Donor response** (documented synthetic donor logs) - donation propensity and churn risk powering tier recommendations and the re-engagement ranking; validated primarily on a shifted holdout. Shipped as the M3 bundle (G2 passed); churn is a weak-signal channel and is labeled as such in the UI.
+4. **M4 Bot filter** (simulated pledge traffic) - RULES-ONLY shipped (G3: native-threshold rules, recall 0.9878 at FP 0.0). An IsolationForest cross-check was evaluated and REJECTED as a detector (recall 0.046): kept as evidence that the simple rules earned their place, ships nowhere.
 
 Browser inference uses dependency-free JSON tree files with a parity test (max abs diff < 1e-9 vs Python) as a release gate.
 
