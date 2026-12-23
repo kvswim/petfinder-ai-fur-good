@@ -208,14 +208,17 @@ function buildStoryCard() {
       : rawListing ? " · " + t("gallery.age_unknown") : "");
   const descP = el("p", "");
   descP.textContent = profile.description || (rawListing ? t("gallery.no_desc") : "");
+  // Attribution rides with the real photo on every real-listing campaign view.
+  // NB: build into col2's child list directly — descP.after() would silently drop
+  // the node while descP is still detached from the document.
+  const children = [h1, metaP, descP];
   if (rawListing) {
-    // Attribution rides with the real photo on every real-listing campaign view.
     const creditP = el("p", "credit-line");
     creditP.style.textAlign = "left";
     creditP.textContent = LISTING_CREDIT;
-    descP.after(creditP);
+    children.push(creditP);
   }
-  col2.append(h1, metaP, descP);
+  col2.append(...children);
 
   card.append(col1, col2);
   return card;
