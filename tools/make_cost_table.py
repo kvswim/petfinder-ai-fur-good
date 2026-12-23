@@ -46,8 +46,10 @@ ASSUMPTION_STAMP = ("assumption values captured 2026-12-23 from vendor pages; "
 
 
 def load_assumptions(path):
-    """Lenient loader (mirrors tools/make_writeup.py): flat dict, {"assumptions": {...}},
-    or per-key {"value", "source"/"notes"/"note"} objects. value None -> stays visible."""
+    """Lenient loader (mirrors tools/make_writeup.py). Accepted wrappers: top-level
+    "tokens" dict (the real docs/assumptions.json shape), then "assumptions", else flat.
+    Per-key values may be bare scalars or {"value", ...} objects; note extraction tries
+    source -> notes -> note -> source_url. value None -> stays visible."""
     p = Path(path)
     if not p.exists():
         return None, str(p)
@@ -56,12 +58,18 @@ def load_assumptions(path):
     except (json.JSONDecodeError, OSError) as e:
         print(f"[ERROR] assumptions file {p} unreadable: {e}")
         return None, str(p)
-    src = data.get("assumptions") if isinstance(data, dict) and isinstance(data.get("assumptions"), dict) else data
+    src = data
+    if isinstance(data, dict):
+        for wrapper in ("tokens", "assumptions"):
+            if isinstance(data.get(wrapper), dict):
+                src = data[wrapper]
+                break
     out = {}
     if isinstance(src, dict):
         for k, v in src.items():
             if isinstance(v, dict):
-                note = str(v.get("source") or v.get("notes") or v.get("note") or "")
+                note = str(v.get("source") or v.get("notes") or v.get("note")
+                           or v.get("source_url") or "")
                 out[k] = (v.get("value"), note)
             else:
                 out[k] = (v, "")
@@ -246,9 +254,10 @@ def main() -> int:
             print(f"   FILLED {{ASSUMPTION:{key}}} -> {val}")
         for key, why in pending_assumptions:
             print(f"   VISIBLE {{ASSUMPTION:{key}}} ({why}) — token preserved in output")
+        is_canonical = Path(assumptions_path).as_posix() == "docs/assumptions.json"
         if filled:
             print(f'stamp applied under the comparison table: "{ASSUMPTION_STAMP}"'
-                  + (f" [test run — values loaded from {assumptions_path}]" if assumptions_path != "docs/assumptions.json" else ""))
+                  + ("" if is_canonical else f" [test run — values loaded from {assumptions_path}]"))
 
     if args.write:
         out = REPO / "out" / "cost_table.md"

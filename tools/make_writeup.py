@@ -62,7 +62,12 @@ def load_assumptions(path):
     """Lenient loader for the scout's assumptions file.
 
     Returns (map key->(value, note), path_str). value None means 'stays visible';
-    note is any source/notes/note string preserved in stdout even for nulls.
+    note is any source/notes/note/source_url string preserved in stdout even for nulls.
+
+    Accepted wrappers: a top-level "tokens" dict (the real docs/assumptions.json shape),
+    then a top-level "assumptions" dict, else the whole document is treated as flat.
+    Per-key values may be bare scalars or {"value", ...} objects; note extraction tries
+    source -> notes -> note -> source_url in that order.
     """
     p = Path(path)
     if not p.exists():
@@ -72,12 +77,18 @@ def load_assumptions(path):
     except (json.JSONDecodeError, OSError) as e:
         print(f"[ERROR] assumptions file {p} unreadable: {e}")
         return None, str(p)
-    src = data.get("assumptions") if isinstance(data, dict) and isinstance(data.get("assumptions"), dict) else data
+    src = data
+    if isinstance(data, dict):
+        for wrapper in ("tokens", "assumptions"):
+            if isinstance(data.get(wrapper), dict):
+                src = data[wrapper]
+                break
     out = {}
     if isinstance(src, dict):
         for k, v in src.items():
             if isinstance(v, dict):
-                note = str(v.get("source") or v.get("notes") or v.get("note") or "")
+                note = str(v.get("source") or v.get("notes") or v.get("note")
+                           or v.get("source_url") or "")
                 out[k] = (v.get("value"), note)
             else:
                 out[k] = (v, "")
@@ -457,9 +468,10 @@ def main() -> int:
     else:
         print(f"tokens injected: {injected} MEASURED + {filled_assumptions} ASSUMPTION; "
               f"pending MEASURED: {len(pending)}; visible-by-design tokens remaining: {len(visible)} class tokens + {url_tokens} URL tokens")
+    is_canonical = bool(assumptions_path) and Path(assumptions_path).as_posix() == "docs/assumptions.json"
     if filled_assumptions:
         print(f"stamp applied (>=1 assumption filled): \"{ASSUMPTION_STAMP}\""
-              + (f" [test run — values actually loaded from {assumptions_path}]" if assumptions_path != "docs/assumptions.json" else ""))
+              + ("" if is_canonical else f" [test run — values actually loaded from {assumptions_path}]"))
     elif assumptions is not None:
         print("stamp NOT applied (zero assumptions filled)")
 

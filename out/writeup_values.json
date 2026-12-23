@@ -1,33 +1,33 @@
 {
-  "generated_utc": "2026-12-23T07:19:00.243Z",
+  "generated_utc": "2026-12-23T08:27:50.288Z",
   "node_version": "v24.21.0",
-  "inference_ms_p50": 0.0556,
-  "inference_ms_p90": 0.0832,
-  "load_bundle_ms": 9.8,
-  "first_visit_mb": 1.558,
+  "inference_ms_p50": 0.0623,
+  "inference_ms_p90": 0.088,
+  "load_bundle_ms": 10.6,
+  "first_visit_mb": 1.627,
   "notes": "Node 24 desktop reference; phone-class measurement pending manual browser test",
   "per_scorer_ms": {
     "urgency": {
-      "p50": 0.0187,
-      "p90": 0.0248,
-      "min": 0.0075,
-      "max": 0.0694
+      "p50": 0.0206,
+      "p90": 0.0253,
+      "min": 0.0072,
+      "max": 0.043
     },
     "appeal": {
-      "p50": 0.0045,
-      "p90": 0.0091,
+      "p50": 0.0051,
+      "p90": 0.0096,
       "min": 0.0024,
-      "max": 0.0837
+      "max": 0.5426
     },
     "tiers": {
-      "p50": 0.0307,
-      "p90": 0.0455,
-      "min": 0.0176,
-      "max": 1.0299
+      "p50": 0.0337,
+      "p90": 0.0511,
+      "min": 0.0174,
+      "max": 0.3665
     }
   },
-  "first_visit_bytes_raw": 1558266,
-  "first_visit_bytes_gzip": 353035,
+  "first_visit_bytes_raw": 1627462,
+  "first_visit_bytes_gzip": 367810,
   "iterations": 300,
   "warmup_iterations": 40,
   "profile_override": {
