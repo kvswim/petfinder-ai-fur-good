@@ -43,12 +43,17 @@ import { buildFeatureArray } from "./features.js";
 
 export const CONTRACT_VERSION = "v2";
 
-// Must stay value-identical to docs/js/photo_lab.js TRIAGE_THRESHOLDS.
+// FROZEN MIRROR of the resolved cohort-derived triage policy (models/triage_policy.json,
+// build-time snapshot) — kept for checker parity and as a readable constant. The RUNTIME
+// TRIAGE PREFERS THE ARTIFACT in the bundle and throws when it is absent; if you change
+// the artifact, this mirror must be re-synced from it (numbers are script-derived, never
+// hand-picked: urgency cuts = cohort p75/p25 over 12,993 real parity-excluded training
+// rows; appeal cuts = p75/p25 of the exhaustive 4,096-configuration reachable flag space).
 export const TRIAGE_THRESHOLDS = Object.freeze({
-  fundraiseUrgency: 0.6,      // severe need overrides everything
-  visibilityAppeal: 65,       // "strong listing" bar
-  visibilityUrgencyMax: 0.4,  // "...and calm enough not to need donor money"
-  photoHelpAppeal: 55,        // below this, fix the listing before asking for money
+  fundraiseUrgency: 0.659768,   // urgency-cohort p75 (severe need overrides everything)
+  visibilityAppeal: 38.852937,  // appeal config-space p75 ("strong listing" bar)
+  visibilityUrgencyMax: 0.327374, // urgency-cohort p25 ("...and calm enough not to need donor money")
+  photoHelpAppeal: 34.65871,    // appeal config-space p25 (below this, fix the listing first)
 });
 
 const EMPTY_FALLBACK = Object.freeze({
@@ -147,6 +152,7 @@ export async function loadBundle(options = {}) {
   const models = {};
   let rules = null;
   let roster = null;
+  let triagePolicy = null;
   const ensembles = {};
 
   for (const [key, entry] of Object.entries(entries)) {
@@ -154,7 +160,8 @@ export async function loadBundle(options = {}) {
     try {
       const parsed = await readJson(entry.file.replace(/^.*\//, "")); // bare name: sibling of manifest
       if (parsed && parsed.format === "appeal-rules-v1") rules = parsed;
-      else if (parsed && parsed.format === "pet-roster-v1") roster = parsed;
+      else if (parsed && parsed.format === "pet-roster-v1" || parsed && parsed.format === "pet-roster-v2") roster = parsed;
+      else if (parsed && parsed.format === "triage-policy-v1") triagePolicy = parsed;
       else if (parsed && parsed.format === "gbdt-v1-ensemble") {
         const members = [];
         for (const mf of parsed.members || []) members.push(await readJson(String(mf).replace(/^.*\//, "")));
@@ -169,7 +176,7 @@ export async function loadBundle(options = {}) {
   ACTIVE_BUNDLE = {
     format_version: manifest.format_version ?? null,
     fallback: false,
-    entries, models, rules, roster, ensembles,
+    entries, models, rules, roster, triage_policy: triagePolicy, ensembles,
     blind_spots: Array.isArray(manifest.blind_spots) ? manifest.blind_spots : [],
   };
   return ACTIVE_BUNDLE;
@@ -445,35 +452,42 @@ export function recommendTiers(bundle, profile, options = {}) {
 
 export function triage(profile) {
   const b = requireBundle();
+  // Runtime prefers the cohort-derived artifact; throws when absent (never guesses).
+  const pol = b.triage_policy;
+  if (!pol || !pol.policy) {
+    throw new Error("triage: models/triage_policy.json absent from bundle — refusing to guess thresholds " +
+      "(the mock-era frozen constants are unreachable against shipped score ranges)");
+  }
+  const P = pol.policy;
   let u, a;
   try { u = scoreUrgency(b, profile).score; } catch { u = 0.5; }
   try { a = scoreAppealWithBand(profile, {}).score; } catch { a = 50; }
-  const T = TRIAGE_THRESHOLDS;
+  const maxA = pol.derivation?.appeal_cohorts?.config_space?.analytic_bounds?.max;
 
-  if (u >= T.fundraiseUrgency) {
+  if (u >= P.fundraise_u_min) {
     return {
       intervention: "fundraise",
       reason_codes: [
-        `high urgency ${u.toFixed(2)} >= ${T.fundraiseUrgency} threshold`,
+        `high urgency ${u.toFixed(3)} >= ${P.fundraise_u_min} — ${P.fundraise_u_min_basis}`,
         "severe long-stay risk overrides everything — donor money is the right tool now",
       ],
     };
   }
-  if (a >= T.visibilityAppeal && u < T.visibilityUrgencyMax) {
+  if (a >= P.visibility_a_min && u < P.calm_u_max) {
     return {
       intervention: "visibility-only",
       reason_codes: [
-        `strong listing (appeal ${a} >= ${T.visibilityAppeal})`,
-        `calm urgency (${u.toFixed(2)} < ${T.visibilityUrgencyMax})`,
+        `strong listing (appeal ${a.toFixed(1)} >= ${P.visibility_a_min}${maxA !== undefined ? ` of ${maxA.toFixed(1)} reachable max` : ""}) — ${P.visibility_a_min_basis}`,
+        `calm urgency (${u.toFixed(3)} < ${P.calm_u_max} — ${P.calm_u_max_basis})`,
         "do not spend donor money here — this campaign already converts; a visibility boost costs RM0",
       ],
     };
   }
-  if (a < T.photoHelpAppeal) {
+  if (a < P.photo_help_a_below) {
     return {
       intervention: "photo-help",
       reason_codes: [
-        `weak listing (appeal ${a} < ${T.photoHelpAppeal})`,
+        `weak listing (appeal ${a.toFixed(1)} < ${P.photo_help_a_below}) — ${P.photo_help_a_below_basis}`,
         "fix photos and story first — asking for donor money now would waste attention",
       ],
     };
@@ -481,7 +495,7 @@ export function triage(profile) {
   return {
     intervention: "fundraise",
     reason_codes: [
-      `moderate urgency ${u.toFixed(2)} with adequate listing (appeal ${a})`,
+      `moderate urgency ${u.toFixed(3)} with adequate listing (appeal ${a.toFixed(1)})`,
       "standard ask is appropriate",
     ],
   };
@@ -531,11 +545,17 @@ export function patronMatch(bundle, persona) {
     return { pet, p };
   }).sort((a, c) => c.p - a.p || String(a.pet.pet_id).localeCompare(String(c.pet.pet_id)));
 
-  return ranked.map(({ pet, p }) => ({
-    pet_id: pet.pet_id,
-    weekly_amount: weekly,
-    fit_reason: `patron-fit ${(Math.round(p * 1000) / 1000).toFixed(2)} for a ${pet.species_label || "pet"} profile` +
-      ` (${pet.name || pet.pet_id}); recurring affinity ${w.recurring.toFixed(2)} drives the RM${weekly}/wk ask` +
-      ` (ask size is a product heuristic, not a model output)`,
-  }));
+  return ranked.map(({ pet, p }) => {
+    // Roster v2 carries UI metadata under display{}; v1 had top-level name/species_label.
+    const disp = pet.display || {};
+    const pname = disp.name || pet.name || pet.pet_id;
+    const species = disp.species || pet.species_label || "pet";
+    return {
+      pet_id: pet.pet_id,
+      weekly_amount: weekly,
+      fit_reason: `patron-fit ${(Math.round(p * 1000) / 1000).toFixed(2)} for a ${species} profile` +
+        ` (${pname}); recurring affinity ${w.recurring.toFixed(2)} drives the RM${weekly}/wk ask` +
+        ` (ask size is a product heuristic, not a model output)`,
+    };
+  });
 }

@@ -91,10 +91,24 @@ regime B draws from seed 43 = SEED+1 so its sampling noise is independent):
 
 Outputs:
   out/donor_logs_regimeA.csv, out/donor_logs_regimeB.csv (exposure-level rows;
-  donor-level fields repeated on each row), models/pet_roster.json (deterministic
-  10-pet demo roster for browser-side patronMatch ranking without live data).
+  donor-level fields repeated on each row), models/pet_roster.json — ROSTER v2:
+    * the 10 deterministic pool pets (unchanged seed/features as v1) with display blocks;
+    * the four SITE FIXTURE pets (luna/mochi/pepper/nibbles) so Patron Match results
+      deep-link: feature columns built through the real encoder from their fixture
+      attributes via src/ml/label_maps.friendly_to_dataset_columns (omitted fields
+      median-impute at encode time, exactly like the JS path);
+    * two documented DEMO-ARCHETYPE pets staged for triage branch reachability
+      (showcase-calm / neglected-lowlight): flag states taken from the appeal rules'
+      exact argmax/argmin reachable configurations and M1 feature fields chosen by a
+      deterministic first-fit candidate scan against models/triage_policy.json cuts.
+      This is staging inside the reachable space — thresholds are never special-cased.
+  Each entry: pet_id + display{name, species, age_years, colors[], gender, description,
+  photo:"img/pet_placeholder.svg"} + untouched M1 feature columns (+ staged flag fields
+  on archetype pets only).
 
 Usage: python src/ml/synthetic_donors.py   (deterministic: seed 42)
+Requires models/triage_policy.json (run src/ml/triage_policy.py first) for the
+archetype staging guarantees; without it, archetypes are emitted unguaranteed with a warning.
 """
 from __future__ import annotations
 
@@ -301,43 +315,241 @@ def generate_regime(seed: int, n_donors: int, mobile_mean: float,
     return pd.DataFrame(rows)
 
 
+# --- Roster v2 --------------------------------------------------------------
+# Site fixture pets copied VERBATIM from docs/js/data.js FIXTURE_PETS (build-time
+# copy 2026-12-22; check_site.mjs asserts these exact vectors, so they are frozen).
+# If the web workstream changes a fixture, update this copy and rebuild.
+FIXTURE_PROFILES = [
+    {"id": "luna", "name": "Luna", "species": "cat", "age_years": 6,
+     "breed": "Domestic Shorthair", "colors": ["brown", "white"], "gender": "female",
+     "description": "Luna is a calm 6-year-old Domestic Shorthair..."},
+    {"id": "mochi", "name": "Mochi", "species": "dog", "age_years": 1,
+     "breed": "Beagle Mix", "colors": ["brown", "white", "black"], "gender": "male",
+     "description": ("Mochi is a playful 1-year-old Beagle mix who lights up every room. He loves "
+                     "squeaky toys, short naps, and meeting new people at the adoption fence. His "
+                     "foster family says he walks beautifully on leash and gets along with other dogs.")},
+    {"id": "pepper", "name": "Pepper", "species": "cat", "age_years": 11,
+     "breed": "Tabby", "colors": ["gray"], "gender": "female",
+     "description": ("Pepper is a gentle 11-year-old Tabby looking for a quiet home. She enjoys "
+                     "window perches, brushed coats, and purring on laps. Senior-friendly adopters "
+                     "preferred; her adoption fee helps cover her yearly bloodwork.")},
+    {"id": "nibbles", "name": "Nibbles", "species": "other", "age_years": 2,
+     "breed": "Holland Lop Rabbit", "colors": ["white", "gray"], "gender": "male",
+     "description": "Nibbles is a curious 2-year-old Holland Lop rabbit."},
+]
+
+SPECIES_NAME = {1: "dog", 2: "cat"}
+GENDER_NAME = {1: "male", 2: "female", 3: "mixed"}
+
+
+def _load_maps() -> dict:
+    return json.loads((REPO / "models" / "label_maps.json").read_text(encoding="utf-8"))
+
+
+def _display_from_features(feats: dict, name: str, description: str, maps: dict) -> dict:
+    colors_rev = {int(v): k for k, v in maps["color_name_to_code"].items()}
+    colors = [colors_rev.get(int(feats.get(f"Color{i}", 0))) for i in (1, 2, 3)]
+    return {
+        "name": name,
+        "species": SPECIES_NAME.get(int(feats.get("Type", 0)), "other"),
+        "age_years": round(float(feats.get("Age", 0)) / 12.0, 1),
+        "colors": [c for c in colors if c],
+        "gender": GENDER_NAME.get(int(feats.get("Gender", 0)), "unknown"),
+        "description": description,
+        "photo": "img/pet_placeholder.svg",
+    }
+
+
+def build_roster_v2(pool: pd.DataFrame) -> dict:
+    """Deterministic roster v2: fixtures + staged archetypes + pool pets."""
+    from label_maps import friendly_to_dataset_columns
+    maps = _load_maps()
+
+    policy_path = REPO / "models" / "triage_policy.json"
+    rules_path = REPO / "models" / "m2_appeal_rules.json"
+    policy = json.loads(policy_path.read_text()) if policy_path.exists() else None
+    rules = json.loads(rules_path.read_text()) if rules_path.exists() else None
+
+    def appeal_score(flags: dict) -> float:
+        s = rules["intercept"] + sum(rules["weights"][f] * v for f, v in flags.items())
+        return max(0.0, min(100.0, s))
+
+    # Exhaustive reachable flag space (4096 configs), deterministic iteration order.
+    argmax_flags = argmin_flags = None
+    if rules:
+        import itertools
+        flag_names = list(rules["flags"])
+        best, worst = None, None
+        for combo in itertools.product([0, 1], repeat=len(flag_names)):
+            st = dict(zip(flag_names, combo))
+            s = appeal_score(st)
+            if best is None or s > best[0]:
+                best = (s, st)
+            if worst is None or s < worst[0]:
+                worst = (s, st)
+        argmax_flags, argmin_flags = best[1], worst[1]
+
+    entries: list[dict] = []
+
+    # --- site fixture pets (deep-link targets for Patron Match) ---
+    for fx in FIXTURE_PROFILES:
+        feats = friendly_to_dataset_columns(fx, maps)
+        desc = fx["description"]
+        t_key = str(feats.get("Type", 1))
+        breed_norm = " ".join(str(fx.get("breed", "")).lower().split())
+        exact_hit = breed_norm in maps["breed_name_to_code"]["by_type"].get(t_key, {})
+        if not exact_hit:
+            desc += (" NOTE: breed not present in the dataset's BreedLabels; the declared "
+                     "unknown-breed fallback code was used (see label_maps.json).")
+        if fx.get("species") == "other":
+            desc += (" NOTE: species 'other' is out-of-distribution for the shipped models; the "
+                     "declared Type fallback fired — see other_species_policy in label_maps.json.")
+        entries.append({
+            "pet_id": fx["id"],
+            "display": {"name": fx["name"], "species": fx["species"],
+                        "age_years": fx["age_years"], "colors": list(fx["colors"]),
+                        "gender": fx["gender"], "description": desc,
+                        "photo": "img/pet_placeholder.svg"},
+            **feats,
+        })
+
+    # --- staged demo archetypes (triage branch reachability) ---
+    # Staging strategy (documented): instead of inventing field combinations and hoping the
+    # model likes them, archetype M1 feature vectors are deterministically SELECTED from the
+    # real parity-excluded cohort rows by documented rank rules (only coded values copied —
+    # text/identifier fields never are), while appeal flag states take the rules arm's exact
+    # argmax/argmin reachable configurations. Thresholds are never bent: selection happens
+    # inside real data support and guarantee_met is verified against the policy cuts below.
+    if policy and rules and argmax_flags is not None and argmin_flags is not None:
+        import os as _os
+        from triage_policy import cohort_predictions
+
+        pol = policy["policy"]
+        calm_cut, vis_cut = pol["calm_u_max"], pol["visibility_a_min"]
+        photo_cut, fund_cut = pol["photo_help_a_below"], pol["fundraise_u_min"]
+
+        data_dir = Path(_os.environ.get("NB_DATA_ROOT", str(REPO / "data" / "raw")))
+        m1_model = REPO / "models" / "m1_urgency.lgb.txt"
+        if not m1_model.exists():
+            # pre-export kernel context: the M1 stage's byte-identical booster text
+            m1_model = REPO / "out" / "m1_model.txt"
+        cohort, u_cohort = cohort_predictions(
+            data_dir, m1_model, REPO / "out" / "m1_feature_spec.json")
+
+        def add_archetype(pet_id, display_name, feats, flags, desc, u_val, a_val,
+                          need_u_below, appeal_floor, provenance):
+            entry = {"pet_id": pet_id,
+                     "display": _display_from_features(feats, display_name, desc, maps),
+                     **feats}
+            entry.update(flags)  # staged photo-flag fields under the 12 canonical names
+            ok = (u_val < need_u_below) and (a_val >= appeal_floor if appeal_floor is not None else True)
+            entry["staging_check"] = {"urgency": round(float(u_val), 4), "appeal": round(a_val, 3),
+                                      "guarantee_met": bool(ok), **provenance}
+            entries.append(entry)
+
+        def pick_real_row(mask: np.ndarray, take_highest: bool, rule: str):
+            idxs = np.where(mask)[0]
+            if len(idxs) == 0:
+                return None
+            order = idxs[np.argsort(u_cohort[idxs], kind="stable")]
+            chosen = int(order[-1] if take_highest else order[0])
+            row = cohort.iloc[chosen]
+            feats = {c: int(row[c]) for c in PET_M1_COLS}
+            provenance = {"selection_rule": rule, "n_eligible": int(len(idxs)),
+                          "cohort_percentile_of_pick": round(float((u_cohort < u_cohort[chosen]).mean()), 4)}
+            return feats, float(u_cohort[chosen]), provenance
+
+        if appeal_score(argmax_flags) >= vis_cut:
+            showcase = (pick_real_row(
+                (cohort["Health"] == 1) & (cohort["Age"] <= 24) & (cohort["Quantity"] == 1)
+                & (cohort["PhotoAmt"] >= 2), False,
+                "lowest shipped-M1 urgency among real cohort rows Health==1 & Age<=24mo & Quantity==1 & PhotoAmt>=2 (deterministic stable sort)")
+                or pick_real_row(
+                    (cohort["Health"] == 1) & (cohort["Age"] <= 24), False,
+                    "ladder step 2: relax PhotoAmt/Quantity — lowest urgency among Health==1 & Age<=24mo")
+                or pick_real_row(
+                    (cohort["Health"] == 1) & (cohort["Age"] <= 60), False,
+                    "ladder step 3: relax age to <=60mo — lowest urgency among Health==1"))
+            if showcase:
+                feats_s, u_s, prov_s = showcase
+                add_archetype("demo-showcase-calm", "Pixel (showcase archetype)", feats_s, argmax_flags,
+                              "Synthetic demo archetype staged for the visibility-only triage branch: a young, "
+                              "healthy listing whose CODED feature vector was selected by a documented rank rule "
+                              "over real cohort rows (lowest shipped-M1 urgency among eligible profiles), with the "
+                              "best reachable photo flag profile. Not a record of a real individual animal.",
+                              u_s, appeal_score(argmax_flags), calm_cut, vis_cut, prov_s)
+        else:
+            print("WARNING: argmax appeal misses visibility cut; showcase archetype skipped")
+
+        if appeal_score(argmin_flags) < photo_cut:
+            neglected = pick_real_row(
+                (cohort["Health"] == 1) & (cohort["Age"] >= 24) & (u_cohort < fund_cut), True,
+                "highest urgency below the fundraise cut among real cohort rows Health==1 & Age>=24mo "
+                "(borderline adult listing; deterministic stable sort)")
+            if neglected:
+                feats_n, u_n, prov_n = neglected
+                add_archetype("demo-neglected-lowlight", "Kuro (neglected archetype)", feats_n, argmin_flags,
+                              "Synthetic demo archetype staged for the photo-help triage branch: an adult, otherwise "
+                              "healthy listing with borderline urgency below the fundraise cut and the worst reachable "
+                              "photo flag profile. Coded feature vector selected by documented rank rule over real "
+                              "cohort rows; not a record of a real individual animal.",
+                              u_n, appeal_score(argmin_flags), fund_cut, None, prov_n)
+            else:
+                print("WARNING: no healthy adult row below the fundraise cut; neglected archetype skipped")
+    else:
+        print("WARNING: triage_policy.json or m2_appeal_rules.json missing — archetypes NOT emitted")
+
+    # --- deterministic pool pets (same seed/features as v1) + display blocks ---
+    rng = np.random.default_rng(ROSTER_SEED)
+    idx = rng.choice(len(pool), size=10, replace=False)
+    names = ["Duke", "Sardine", "Biscuit", "Caramel", "Kelasi", "Angin", "Rubi", "Toko", "Bombom", "Mochi II"]
+    for k, i in enumerate(sorted(idx)):
+        p = pool.iloc[int(i)]
+        feats = {c: int(p[c]) for c in PET_M1_COLS}
+        species = SPECIES_NAME.get(int(p["Type"]), "other")
+        desc = (f"Synthetic demo pet from the seeded generator (pet pool seed 42, roster pick seed "
+                f"{ROSTER_SEED}): a {int(p['Age'])}-month-old {species} listing; not a real animal record.")
+        entries.append({"pet_id": f"demo-{k + 1:02d}",
+                        "display": _display_from_features(feats, names[k], desc, maps),
+                        **feats})
+
+    return {
+        "format": "pet-roster-v2",
+        "model_name": "pet_roster",
+        "note": ("Roster v2: site fixture pets (deep-link targets for Patron Match; feature columns "
+                 "built through src/ml/label_maps.friendly_to_dataset_columns from FIXTURE_PROFILES, "
+                 "a verbatim build-time copy of docs/js/data.js FIXTURE_PETS) + two staged triage-"
+                 "branch archetypes (flag states = the rules' exact argmax/argmin reachable configs; "
+                 "M1 fields chosen by deterministic first-fit scan against models/triage_policy.json "
+                 "cuts — staging lives inside the reachable space, thresholds are never bent) + the 10 "
+                 "deterministic pool pets (same seed/picks as v1). display{} blocks are UI metadata; "
+                 "feature columns are model input and must not be repurposed. photo is a placeholder "
+                 "the web layer maps/replaces."),
+        "pets": entries,
+    }
+
 def main() -> int:
     pets = make_pets(np.random.default_rng(SEED), PET_POOL_SIZE)
 
-    b0_a = dict(B0_A)
-    b0_b = {t: B0_A[t] * B0_B_SHIFT[t] for t in TIERS}
-
     df_a = generate_regime(SEED, 5000, mobile_mean=0.55, burst_share=0.03,
-                           b0=b0_a, pets=pets)
+                           b0=dict(B0_A), pets=pets)
     df_b = generate_regime(SEED + 1, 6500, mobile_mean=0.75, burst_share=0.08,
-                           b0=b0_b, pets=pets)
+                           b0={t: B0_A[t] * B0_B_SHIFT[t] for t in TIERS}, pets=pets)
 
     out = REPO / "out"
-    out.mkdir(exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     df_a.to_csv(out / "donor_logs_regimeA.csv", index=False)
     df_b.to_csv(out / "donor_logs_regimeB.csv", index=False)
 
-    # Deterministic demo pet roster for browser-side patronMatch (no live data).
-    rng = np.random.default_rng(ROSTER_SEED)
-    idx = rng.choice(len(pets), size=10, replace=False)
-    names = ["Luna", "Mochi", "Duke", "Sardine", "Biscuit", "Pixel", "Kelasi", "Angin", "Rubi", "Toko"]
-    roster = {"format": "pet-roster-v1", "model_name": "pet_roster",
-              "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-              "note": ("Deterministic demo pets (synthetic generator seed 42, roster seed "
-                       f"{ROSTER_SEED}); fields use the real M1 feature-spec column names so "
-                       "docs/js/features.js can encode them unchanged."),
-              "pets": []}
-    for k, i in enumerate(sorted(idx)):
-        p = pets.iloc[int(i)]
-        roster["pets"].append({
-            "pet_id": f"demo-{k + 1:02d}",
-            "name": names[k],
-            "species_label": "dog" if int(p["Type"]) == 1 else "cat",
-            **{c: int(p[c]) for c in PET_M1_COLS},
-        })
+    roster = build_roster_v2(pets)
     roster_path = REPO / "models" / "pet_roster.json"
-    roster_path.parent.mkdir(exist_ok=True)
+    roster_path.parent.mkdir(parents=True, exist_ok=True)
     roster_path.write_text(json.dumps(roster, indent=2), encoding="utf-8")
+    if (REPO / "models" / "manifest.json").exists():
+        from register_artifact import register
+        ent = register(REPO / "models" / "manifest.json", roster_path, roster["format"],
+                       model_name="pet_roster", note=roster["note"])
+        print(f"manifest: pet_roster entry refreshed ({ent['sha256'][:16]}…)")
 
     da = df_a.drop_duplicates("donor_id")
     db = df_b.drop_duplicates("donor_id")
@@ -347,6 +559,13 @@ def main() -> int:
     print(f"regime B: {len(df_b):,} exposure rows, {db['donor_id'].nunique():,} donors, "
           f"donation rate {df_b['donated'].mean():.3f}, weekly patrons {int(db['became_weekly_patron'].sum())}, "
           f"churn {db['churn_60d'].mean():.3f}")
+    print(f"roster v2: {len(roster['pets'])} pets "
+          f"({sum(1 for e in roster['pets'] if 'staging_check' in e)} staged archetypes)")
+    for e in roster["pets"]:
+        if "staging_check" in e:
+            sc = e["staging_check"]
+            print(f"  archetype {e['pet_id']}: urgency={sc['urgency']} appeal={sc['appeal']} "
+                  f"guarantee_met={sc['guarantee_met']}")
     print(f"wrote {out/'donor_logs_regimeA.csv'}, {out/'donor_logs_regimeB.csv'}, {roster_path}")
     return 0
 

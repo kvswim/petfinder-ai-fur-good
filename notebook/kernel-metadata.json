@@ -1,7 +1,7 @@
 {
-  "id": "kaggle/petfinder-fur-good-probe",
-  "title": "PetFinder Fur Good - baseline probe",
-  "code_file": "furgood_probe.ipynb",
+  "id": "kvswim/petfinder-fur-good-entry",
+  "title": "PetFinder Fur Good Entry",
+  "code_file": "furgood_entry.ipynb",
   "language": "python",
   "kernel_type": "notebook",
   "is_private": true,

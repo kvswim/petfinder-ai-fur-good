@@ -204,12 +204,35 @@
     }
   },
   "pet_roster": {
-    "format": "pet-roster-v1",
+    "format": "pet-roster-v2",
     "model_name": "pet_roster",
     "file": "pet_roster.json",
-    "sha256": "390ac8533b518dfcb1e771d9d52246af4b39d122b87715effc79e168cd347f24",
-    "size_bytes": 5332,
-    "registered_at_utc": "2026-12-22T07:34:43+00:00",
-    "note": "Deterministic demo pets (synthetic generator seed 42); M1-spec column names so docs/js/features.js encodes them unchanged."
+    "sha256": "266b950f44797a3c64d8e4dda0b4a1db4e761218c93bc270f2acb0046c4e076b",
+    "size_bytes": 15974,
+    "note": "Roster v2: site fixture pets (deep-link targets for Patron Match; feature columns built through src/ml/label_maps.friendly_to_dataset_columns from FIXTURE_PROFILES, a verbatim build-time copy of docs/js/data.js FIXTURE_PETS) + two staged triage-branch archetypes (flag states = the rules' exact argmax/argmin reachable configs; M1 fields chosen by deterministic first-fit scan against models/triage_policy.json cuts \u2014 staging lives inside the reachable space, thresholds are never bent) + the 10 deterministic pool pets (same seed/picks as v1). display{} blocks are UI metadata; feature columns are model input and must not be repurposed. photo is a placeholder the web layer maps/replaces."
+  },
+  "label_maps": {
+    "format": "label-maps-v1",
+    "model_name": "label_maps",
+    "file": "label_maps.json",
+    "sha256": "aef1bb4b4c0a19f33388ad09472faf43e4f2087fca7f6e198176f407268100df",
+    "size_bytes": 16086,
+    "note": "App-layer mapper conversion table (friendly form input -> dataset-format raw profiles). Derived from the bundle's own label CSVs + verified data dictionary; deterministic content (no timestamps). See field_to_source_column and notes for the authoritative mirroring contract."
+  },
+  "triage_policy": {
+    "format": "triage-policy-v1",
+    "model_name": "triage_policy",
+    "file": "triage_policy.json",
+    "sha256": "6fd66664fea41f53ea6f1ecab4ba18c655264f1d7fc6d1165c23de598732f389",
+    "size_bytes": 4195,
+    "note": "Cohort-derived triage thresholds replacing the mock-era frozen constants. Derivation: quantiles over (a) m1_urgency predictions on real parity-excluded training rows and (b) the exhaustive reachable appeal flag space (+ real pawpularity rows). Deterministic; reruns byte-identical.",
+    "pedigree": {
+      "dataset": "real adoption train rows + pawpularity flags (shipped artifacts)",
+      "rows": 12993,
+      "cv_scheme": "cohort quantiles (no fitting)",
+      "primary_metric": "threshold coherence",
+      "value": null,
+      "trust_tier": "random-holdout"
+    }
   }
 }

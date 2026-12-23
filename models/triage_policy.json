@@ -1,0 +1,88 @@
+{
+  "format": "triage-policy-v1",
+  "model_name": "triage_policy",
+  "branch_order": [
+    "fundraise_high_urgency",
+    "visibility_only",
+    "photo_help_low_appeal",
+    "fundraise_moderate"
+  ],
+  "policy": {
+    "fundraise_u_min": 0.659768,
+    "fundraise_u_min_basis": "urgency-cohort p75 = 0.659768 (top quartile of m1_urgency predictions over 12,993 real parity-excluded training rows)",
+    "calm_u_max": 0.327374,
+    "calm_u_max_basis": "urgency-cohort p25 = 0.327374 (bottom quartile \u2014 genuinely calm listing)",
+    "visibility_a_min": 38.852937,
+    "visibility_a_min_basis": "appeal config-space p75 = 38.852937 (top quartile of the 4,096 REACHABLE flag configurations; analytic max 44.181949)",
+    "photo_help_a_below": 34.65871,
+    "photo_help_a_below_basis": "appeal config-space p25 = 34.65871 (bottom quartile of the reachable flag space; analytic min 29.329698)"
+  },
+  "derivation": {
+    "urgency_cohort": {
+      "source": "train.csv \u2014 M1 parity-excluded training rows (seed-42 carve reproduced)",
+      "n": 12993,
+      "model": "C:\\Users\\Kyle\\Downloads\\kaggle\\petfinder-ai-fur-good\\models\\m1_urgency.lgb.txt",
+      "quantiles": {
+        "p10": 0.236699,
+        "p25": 0.327374,
+        "p50": 0.481489,
+        "p70": 0.621336,
+        "p75": 0.659768,
+        "p90": 0.791591,
+        "min": 0.040302,
+        "max": 0.975314,
+        "mean": 0.497267
+      },
+      "share_above_legacy_0.6_cut": 0.327561,
+      "share_below_legacy_0.4_cut": 0.370815
+    },
+    "appeal_cohorts": {
+      "config_space": {
+        "n_configs": 4096,
+        "flag_meaning": "each flag is a photo-composition detector on the listing photo (flag=1 -> property present: Eyes=1 eyes visible, Blur=1 blurry, ...)",
+        "analytic_bounds": {
+          "max": 44.181949,
+          "min": 29.329698,
+          "derivation": "score is linear in flags: max = intercept + sum(positive weights) with negative flags OFF; min symmetric"
+        },
+        "quantiles_uniform_weighted": {
+          "p10": 32.89139,
+          "p25": 34.65871,
+          "p50": 36.755823,
+          "p70": 38.416367,
+          "p75": 38.852937,
+          "p90": 40.620257,
+          "min": 29.329698,
+          "max": 44.181949,
+          "mean": 36.755823
+        }
+      },
+      "real_rows": {
+        "source": "petfinder-pawpularity-score/train.csv flag columns scored with the shipped OLS rules",
+        "n": 9912,
+        "quantiles": {
+          "p10": 37.003233,
+          "p25": 37.847868,
+          "p50": 37.847868,
+          "p70": 38.273431,
+          "p75": 38.273431,
+          "p90": 39.375281,
+          "min": 32.60848,
+          "max": 43.161549,
+          "mean": 38.09248
+        }
+      },
+      "roster_default_appeal": 37.8479,
+      "roster_default_note": "the rule-arm score depends ONLY on flag states, so every roster pet scores identically at default flag states; differentiation comes from user photo-lab toggles (reachable space) \u2014 cited in the policy basis"
+    }
+  },
+  "legacy_threshold_diagnostic": {
+    "old_fundraise_cut_0.6_share_of_real_cohort": 0.327561,
+    "note": "the frozen 0.6/65/0.4/55 mock-era thresholds are inconsistent with shipped distributions (appeal ceiling 44.18 < 65 made visibility-only dead code); this artifact replaces them with cohort quantiles"
+  },
+  "honesty_notes": [
+    "The appeal arm is the Gate-G1 fallback RULES arm: OLS associations on weak flags, some counterintuitive signs (e.g. Eyes=1 carries a negative coefficient). 'Strong listing' here means 'top quartile of the reachable flag space under a weak-signal model' \u2014 not an absolute quality claim.",
+    "Urgency cuts describe the real-data M1 distribution (AUC 0.685, near-balanced classes); they are risk-band references for routing interventions, not calibrated per-pet probabilities of anything beyond long-stay risk.",
+    "All thresholds are deterministic quantiles over shipped artifacts + the two real cohorts; no threshold was chosen to make any demo pet pass (archetype staging happens in the reachable space instead \u2014 see pet_roster.json v2)."
+  ]
+}

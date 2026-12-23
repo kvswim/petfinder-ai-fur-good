@@ -117,10 +117,39 @@ pick up a `gbdt-v1-ensemble` entry automatically if one is ever exported
 
 Nothing in `models/` is hand-edited; `manifest.json` sha256s detect drift.
 
+## Cohort-derived triage policy + label maps + roster v2
+
+Three non-tree artifacts join the bundle (all registered flat in `manifest.json`):
+
+- **`triage_policy.json`** (`format: triage-policy-v1`) — replaces the mock-era frozen
+  triage constants, which were unreachable against shipped score ranges (rule-arm appeal
+  ceiling ≈ 44.2 < the old 65/55 cuts made visibility-only dead code). Every cut is a
+  deterministic quantile over real cohorts: urgency p75/p25 from the SHIPPED m1 model over
+  the parity-excluded training rows (n=12,993); appeal p75/p25 from the exhaustive
+  4,096-configuration reachable flag space (analytic bounds cross-checked). `docs/js/inference_api.js`
+  reads it from the bundle at runtime and THROWS when absent; its exported
+  `TRIAGE_THRESHOLDS` is a frozen mirror of the resolved numbers for checker parity — if
+  the artifact changes, re-sync the mirror. Reason codes cite the artifact's basis strings.
+- **`label_maps.json`** (`format: label-maps-v1`) — the app-layer mapper's conversion table
+  (friendly form input → dataset-format raw profiles): type/breed/color/gender/state maps,
+  code-meaning dictionaries exactly as the dataset codes them, declared unknown-breed and
+  other-species fallbacks WITH their limitations, and the authoritative
+  `field_to_source_column` note block. Omitted fields median-impute at encode time; color
+  slots must be explicit 0 ("none").
+- **`pet_roster.json`** (`format: pet-roster-v2`) — roster v2: the four site fixture pets
+  (pet_id = luna/mochi/pepper/nibbles so Patron Match deep-links work; feature columns built
+  through the real encoder from their fixture attributes via label_maps), two staged triage
+  archetypes (`demo-showcase-calm`, `demo-neglected-lowlight` — coded feature vectors selected
+  by documented rank rules over the real cohort, flag states at the rules' exact argmax/argmin
+  reachable configurations; `staging_check.guarantee_met` records verification), and the ten
+  deterministic pool pets. Every entry carries a `display{}` block (UI metadata; `photo` is a
+  placeholder the web layer maps/replaces). Feature columns remain pure model input.
+
 ## Deploy path
 
 `tools/build_site.mjs` (owned by the web workstream) validates this manifest
 and copies `*.json` + manifest into `docs/models/`; the site's
 `docs/js/inference_api.js` loads them same-origin (`../models/`), with a
-settable base path for Node tests. `patronMatch` is a stub that throws
-"M3 pending" until the donor model ships in a later authorized turn.
+settable base path for Node tests. `patronMatch` now ships for real (m3_patron_fit +
+roster v2); it still throws "M3 pending" only when the model or roster is absent from
+the bundle — never fakes.
