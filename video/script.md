@@ -30,8 +30,9 @@ Scene <-> UI-state mapping for capture_screenshots.mjs (post web-layer surfaces)
 dashboard demo-corner chips load the archetype pets by pet_id (S1/S3/S4 entry states); triage decline
 card = s03 (demo-showcase-calm); donor-home resurface panel = s07 (now backed by rankResurface:
 weak-signal churn risk + HEURISTIC-labeled suggested asks); urgency board ranked table = s08;
-honesty table = s10. Filenames below are unchanged from v2 because every scene slot still maps to a
-producible state once those surfaces exist.
+honesty table = s10. S9's cost beat (two cards) and S11's end card are GENERATED at build time by
+tools/make_video.py (gen:// slots, artifact-sourced numbers) — they need no capture; every remaining
+scene slot maps to a producible captured state.
 
 ## Scenes
 
@@ -128,13 +129,19 @@ producible state once those surfaces exist.
 - narration: "One model ranks every listing by long-stay risk, trained on real adoption records."
 - rubric point: DS & Modeling texture (M1 OOF AUC 0.6851 grouped CV); commodity part shown, not headlined
 
-### S9 - Cost table + bot burst — 20s
-- surface: Cost & Margin section, then Bot-Burst demo button (M4 rules arm)
+### S9 - Cost table + bot burst — 20s   [s09a now GENERATED at build time]
+- surface: cost cards (generated), then Bot-Burst demo button (M4 rules arm)
 - fixture/roster pet: none (dashboard-level surfaces)
-- exact UI state: cost table with $0 hosting row and the client-side-inference row visible; click the
-  bot-burst button; simulated pledge flood runs; M4 flag reasons appear (sub-human interval, burst,
-  impossible fill timing); held-count increments
-- screenshot: `docs/screenshots/s09a_cost_table.png`, `docs/screenshots/s09b_botburst_flags.png`
+- exact UI state: two build-time-rendered text-panel cards carry the KEY MEASURED rows — hosting $0/month
+  (GitHub Pages); inference $0 server-side with median/p90 ms + Node-reference provenance note; first-visit
+  raw/gzip MB; Option A comparator price ($0.001125 Gemini post-increase worst case; documented floor from
+  the assumptions notes) and symbolic break-even N* = F / s — every number parsed at build time from
+  out/cost_table.md + out/writeup_values.json (+ docs/assumptions.json notes), each card visibly labeled
+  "(measured 2026-12)" with the capture-date/source stamp line; then click the bot-burst button; simulated
+  pledge flood runs; M4 flag reasons appear (sub-human interval, burst, impossible fill timing); held-count
+  increments
+- screenshots: `gen://cost_card_1.png`, `gen://cost_card_2.png` (RENDERED by tools/make_video.py at build —
+  no capture needed) + captured `docs/screenshots/s09b_botburst_flags.png`
 - narration: "Hosting costs nothing because scoring runs in your browser. Bot bursts get flagged."
 - rubric point: Operating Cost & Margin (host-requested break-even framing lives in the writeup, not here) + Safe ethos
 
@@ -146,14 +153,16 @@ producible state once those surfaces exist.
 - narration: "We label what is real, what is simulated, and what we do not claim."
 - rubric point: Writeup & Video + host ethos; the credibility beat that separates us from hype demos
 
-### S11 - Title card / artifacts — 15s
+### S11 - Title card / artifacts — 15s   [GENERATED at build time; artifact-only, no URL dependencies]
 - surface: end card (fixed layout, no product UI)
 - fixture/roster pet: none
-- exact UI state: project name; then lines naming each artifact and location:
-  writeup at kaggle.com/competitions/petfinder-ai-fur-good/writeups/{slug}; notebook at
-  kaggle.com/code/kvswim/petfinder-fur-good-entry; live demo {DEMO_URL}; source repo URL; license
-  line (MIT code / CC BY 4.0 documentation); starter-data attribution line if any dataset photo appears
-- screenshot: `docs/screenshots/s11_title_card.png` (capture last, after all URLs exist)
+- exact UI state: project name; then lines naming each artifact WITHOUT unresolvable URLs: notebook at
+  kaggle.com/code/kvswim/petfinder-fur-good-entry (parsed from notebook/kernel-metadata.json); repo
+  github.com/kvswim/petfinder-ai-fur-good with Pages demo at kvswim.github.io/petfinder-ai-fur-good;
+  writeup "linked in the Kaggle submission"; license line (MIT code / CC BY 4.0 documentation); starter-data
+  attribution line from docs/img/photos/manifest.json when present. The {DEMO_URL}/{VIDEO_URL} tokens are
+  GONE from this beat — operator uploads/pastes those URLs into YouTube metadata, not the frame.
+- screenshot: `gen://end_card.png` (RENDERED by tools/make_video.py at build — no capture needed)
 - narration: "Everything is public: the writeup, notebook, code, and live site."
 - rubric point: Writeup & Video logistics + rule compliance (accreditation) visible on screen
 
@@ -172,10 +181,10 @@ Order matters because S06b/S07 depend on session state from S06.
 8. `s06b_streak_week1_donorhome.png` - Donor Home right after pledge, streak Week 1, receipt card
 9. `s07_resurface_panel_week2.png` - return visit state: Donor Home streak Week 2 + receipt card; resurface panel top-10 synthetic-sample donors with heuristic badges and the pedigree/honesty band-note lines visible
 10. `s08_urgency_board.png` - ranked board top section with one badge hover
-11. `s09a_cost_table.png` - cost & margin section populated (re-capture after P6 fills measured numbers)
+11. ~~`s09a_cost_table.png`~~ SUPERSEDED — the s09a cost beat is now GENERATED at build time by tools/make_video.py from out/cost_table.md + out/writeup_values.json (+ docs/assumptions.json notes); no capture needed
 12. `s09b_botburst_flags.png` - mid-burst with flag reasons and held-count visible
 13. `s10_honesty_close.png` - full Real/Simulated/Not-claimed table
-14. `s11_title_card.png` - final URLs filled (capture dead last)
+14. ~~`s11_title_card.png`~~ SUPERSEDED — the s11 end card is now GENERATED at build time, naming artifacts only (notebook/repo/Pages/writeup/license/attribution); no capture needed, no {DEMO_URL}/{VIDEO_URL} dependency
 15. optional `s16_attributed_starter_pet.png` - one starter-dataset pet with attribution overlay, only if the
     operator confirms photo usage; host ruled demo+video photos OK with accreditation (thread 770040)
 
