@@ -32,3 +32,6 @@ __pycache__/
 # Env files with secrets
 .env
 *.pem
+# Audit kernels-get download copy (recreated by tools/audit_submission.py each run;
+# authoritative source is notebook/furgood_entry.ipynb)
+/petfinder-fur-good-entry.ipynb
