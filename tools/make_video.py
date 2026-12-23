@@ -493,6 +493,32 @@ def wav_seconds_estimate(text: str) -> float:
     return len(text.split()) / 2.6
 
 
+def _srt_time(seconds: int) -> str:
+    h, rem = divmod(int(seconds), 3600)
+    m, s = divmod(rem, 60)
+    return f"{h:02d}:{m:02d}:{s:02d},000"
+
+
+def write_merged_srt(root: Path) -> Path:
+    """Emit video/brightpaws_walkthrough.srt — ONE end-to-end caption file (YouTube-consumable).
+
+    Timestamp basis (verified against the fragments + synthesize_narration's writer): per-scene
+    .srt sidecars are SCENE-RELATIVE — every fragment cue starts at a fixed 00:00:00,000. The
+    merged file therefore places each scene's narration line at its ABSOLUTE cumulative onset
+    (SCENES seconds summed in order) and HOLDS it to the scene boundary. Result: sequential
+    indices 1..N, no overlaps, every cue inside its scene window [start, end), and the caption
+    timeline covers the full configured duration with no dead air.
+    """
+    out = (root / OUTPUT_MP4).with_suffix(".srt")
+    blocks, cum = [], 0
+    for i, s in enumerate(SCENES, start=1):
+        start, end = cum, cum + s["seconds"]
+        cum = end
+        blocks.append(f"{i}\n{_srt_time(start)} --> {_srt_time(end)}\n{s['narration']}\n")
+    out.write_text("\n".join(blocks), encoding="utf-8")
+    return out
+
+
 def build(root: Path):
     import shutil
     import subprocess
@@ -601,6 +627,9 @@ def build(root: Path):
         vol_m = float(vm.group(1)) if vm else None
 
     total_video_frames = sum(exp for _, _, exp, _ in frag_audit)
+    merged_srt = write_merged_srt(root)
+    print(f"  merged end-to-end captions: {merged_srt.name} ({len(SCENES)} cues, absolute onsets)")
+
     print()
     print("POST-BUILD VERIFICATION")
     print(f"  duration (ffmpeg -i parse; no ffprobe bundled): {duration:.3f}s (cap {TOTAL_CAP_S}s)"

@@ -1,0 +1,43 @@
+1
+00:00:00,000 --> 00:00:20,000
+This editor runs on shipped JSON model files. Every knob moves a fitted score inside an honest band.
+
+2
+00:00:20,000 --> 00:00:30,000
+Hover any number to see its dataset, validation scheme, metric, and trust tier. Failures stay visible.
+
+3
+00:00:30,000 --> 00:00:50,000
+Pixel is calm and photogenic. The triage card declines fundraising for him. Visibility only, costs RM0.
+
+4
+00:00:50,000 --> 00:01:05,000
+Kuro waits longer and his photos undersell him. The card routes him to photo help first.
+
+5
+00:01:05,000 --> 00:01:25,000
+A short quiz maps your giving style to one pet. Your match: Luna, with a reason.
+
+6
+00:01:25,000 --> 00:01:40,000
+The suggested weekly ask is a labeled heuristic. Checkout stays simulated and clearly marked.
+
+7
+00:01:40,000 --> 00:02:00,000
+Return visits grow your streak, and the panel surfaces at-risk donors with honest, labeled scores.
+
+8
+00:02:00,000 --> 00:02:10,000
+One model ranks every listing by long-stay risk, trained on real adoption records.
+
+9
+00:02:10,000 --> 00:02:30,000
+Hosting costs nothing because scoring runs in your browser. Bot bursts get flagged.
+
+10
+00:02:30,000 --> 00:02:45,000
+We label what is real, what is simulated, and what we do not claim.
+
+11
+00:02:45,000 --> 00:03:00,000
+Everything is public: the writeup, notebook, code, and live site.
