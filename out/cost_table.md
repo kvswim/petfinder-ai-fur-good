@@ -9,10 +9,10 @@ per discussion thread 768559.
 
 | scope | raw bytes | gzip -9 bytes | files |
 |---|---|---|---|
-| `docs/models` | 1,370,516 B (1.371 MB) | 281,217 B (0.281 MB) | 14 |
-| `docs/js` | 179,420 B (0.179 MB) | 63,820 B (0.064 MB) | 16 |
-| `docs/css` | 8,330 B (0.008 MB) | 2,577 B (0.003 MB) | 1 |
-| **TOTAL first visit (measured)** | **1,558,266 B (1.558 MB)** | **347,614 B (0.348 MB)** | 31 |
+| `docs/models` | 1,403,245 B (1.403 MB) | 284,086 B (0.284 MB) | 12 |
+| `docs/js` | 215,064 B (0.215 MB) | 75,198 B (0.075 MB) | 18 |
+| `docs/css` | 9,153 B (0.009 MB) | 2,820 B (0.003 MB) | 1 |
+| **TOTAL first visit (measured)** | **1,627,462 B (1.627 MB)** | **362,104 B (0.362 MB)** | 31 |
 
 > Informational: `docs/img/photos` adds 374,719 B raw (0.375 MB) but is OUTSIDE this table's first-visit definition (photo gallery assets load lazily in the product design).
 
@@ -20,21 +20,23 @@ per discussion thread 768559.
 
 | Component | A: third-party API per analysis | B: BrightPaws static hosting + client-side inference |
 |---|---|---|
-| Hosting / month | {ASSUMPTION:api_hosting_month} | **$0** (GitHub Pages) — serves the measured first-visit payload above (1.558 MB raw / 0.348 MB gzip) |
-| Per-analysis inference | {ASSUMPTION:api_price_per_analysis} | **$0 server-side**; scoring runs on the visitor's device — median 0.0556, p90 0.0832 (browser ms; perf harness fills these) |
+| Hosting / month | 5 | **$0** (GitHub Pages) — serves the measured first-visit payload above (1.627 MB raw / 0.362 MB gzip) |
+| Per-analysis inference | 0.001125 | **$0 server-side**; scoring runs on the visitor's device — median 0.0623, p90 0.088 (browser ms; perf harness fills these) |
 | Bandwidth / month | bundled in the API price above | static hosting free tier; CDN overflow beyond it priced at {ASSUMPTION:cdn_per_gb} per GB |
-| Maintenance / month | {ASSUMPTION:api_maint_hours} | {ASSUMPTION:self_maint_hours} |
+| Maintenance / month | 4-8 | 0-2 |
+
+> assumption values captured 2026-12-23 from vendor pages; see docs/assumptions.json for sources
 
 ## Break-even (symbolic — no invented inputs)
 
-Let **F** = Option B's fixed monthly cost (maintenance labor at {ASSUMPTION:self_maint_hours} valued by the
+Let **F** = Option B's fixed monthly cost (maintenance labor at 0-2 valued by the
 operator, plus CDN overflow at {ASSUMPTION:cdn_per_gb}/GB beyond free tiers), and **s** = the per-analysis saving versus
 Option A. Because client-side inference makes B's marginal cost ≈ $0, s equals Option A's
-per-analysis price {ASSUMPTION:api_price_per_analysis} (less any hosting delta). Break-even volume:
+per-analysis price 0.001125 (less any hosting delta). Break-even volume:
 
 > **N\* = F / s** analyses per month, before Option A costs more than ours.
 
-API list prices were captured on {ASSUMPTION:price_capture_date}; free tiers and their terms change (see footer).
+API list prices were captured on 2026-12-23; free tiers and their terms change (see footer).
 
 ## Honesty footer
 
@@ -43,4 +45,4 @@ API list prices were captured on {ASSUMPTION:price_capture_date}; free tiers and
 - **Simulated payments:** checkout is Stripe TEST mode, watermarked SIMULATED; no real money
   moves and the site never holds funds — donation amounts shown anywhere are indicative only.
 - **Free-tier volatility:** GitHub Pages / CDN free tiers and their terms change over time;
-  every $0 figure here assumes the free tier remains as documented at {ASSUMPTION:price_capture_date}.
+  every $0 figure here assumes the free tier remains as documented at 2026-12-23.
