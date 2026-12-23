@@ -14,6 +14,7 @@
     <nav aria-label="Main" data-i18n-aria="common.main_aria">
       <a href="index.html" data-i18n="common.home">Home</a>
       <a href="dashboard.html" data-i18n="common.dashboard">Rescuer dashboard</a>
+      <a href="donor.html" data-i18n="common.donor_home">Donor home</a>
       <span class="lang-slot" data-lang-toggle></span>
     </nav>
   </div>
@@ -27,6 +28,9 @@
 <div class="notice" role="note" style="max-width:60rem;margin:1rem auto" data-i18n-html="camp.notice">
   Hackathon demo: checkout is a <strong>simulated Stripe test-mode demo — no real payment is processed</strong>.
 </div>
+
+<!-- Post-pledge CTA: revealed by campaign.js handlePaid (hidden until a pledge exists). -->
+<p id="donor-cta" hidden style="max-width:60rem;margin:0 auto 1rem"><a class="btn secondary" href="donor.html" data-i18n="camp.view_donor_home">View your donor home →</a></p>
 
 <footer class="site">
   <p data-i18n="camp.footer">BrightPaws donor campaign · shareable via URL fragment · pledges stored locally in your browser only</p>

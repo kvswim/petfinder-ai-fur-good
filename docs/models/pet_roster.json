@@ -1,7 +1,7 @@
 {
   "format": "pet-roster-v2",
   "model_name": "pet_roster",
-  "note": "Roster v2: site fixture pets (deep-link targets for Patron Match; feature columns built through src/ml/label_maps.friendly_to_dataset_columns from FIXTURE_PROFILES, a verbatim build-time copy of docs/js/data.js FIXTURE_PETS) + two staged triage-branch archetypes (flag states = the rules' exact argmax/argmin reachable configs; M1 fields chosen by deterministic first-fit scan against models/triage_policy.json cuts \u2014 staging lives inside the reachable space, thresholds are never bent) + the 10 deterministic pool pets (same seed/picks as v1). display{} blocks are UI metadata; feature columns are model input and must not be repurposed. photo is a placeholder the web layer maps/replaces.",
+  "note": "Roster v2: site fixture pets (deep-link targets for Patron Match; feature columns built through src/ml/label_maps.friendly_to_dataset_columns from FIXTURE_PROFILES, a verbatim build-time copy of docs/js/data.js FIXTURE_PETS) + two staged triage-branch archetypes (flag states = the rules' exact argmax/argmin reachable configs; M1 fields chosen by deterministic first-fit scan against models/triage_policy.json cuts \u2014 staging lives inside the reachable space, thresholds are never bent) + the 10 deterministic pool pets (same seed/picks as v1). display{} blocks are UI metadata; feature columns are model input and must not be repurposed. photo is a placeholder the web layer maps/replaces. ARCHETYPE FLAG STAGING LIVES IN TWO SYNCED LOCATIONS: top-level 12-flag fields (what docs/js inference_api reads for triage/appeal scoring) and display.flags (additive UI mirror, same build-time source dict).",
   "pets": [
     {
       "pet_id": "luna",
@@ -104,7 +104,21 @@
         ],
         "gender": "female",
         "description": "Synthetic demo archetype staged for the visibility-only triage branch: a young, healthy listing whose CODED feature vector was selected by a documented rank rule over real cohort rows (lowest shipped-M1 urgency among eligible profiles), with the best reachable photo flag profile. Not a record of a real individual animal.",
-        "photo": "img/pet_placeholder.svg"
+        "photo": "img/pet_placeholder.svg",
+        "flags": {
+          "Subject Focus": 0,
+          "Eyes": 0,
+          "Face": 1,
+          "Near": 1,
+          "Action": 1,
+          "Accessory": 1,
+          "Group": 1,
+          "Collage": 1,
+          "Human": 1,
+          "Occlusion": 1,
+          "Info": 0,
+          "Blur": 0
+        }
       },
       "Type": 2,
       "Age": 1,
@@ -157,7 +171,21 @@
         ],
         "gender": "male",
         "description": "Synthetic demo archetype staged for the photo-help triage branch: an adult, otherwise healthy listing with borderline urgency below the fundraise cut and the worst reachable photo flag profile. Coded feature vector selected by documented rank rule over real cohort rows; not a record of a real individual animal.",
-        "photo": "img/pet_placeholder.svg"
+        "photo": "img/pet_placeholder.svg",
+        "flags": {
+          "Subject Focus": 1,
+          "Eyes": 1,
+          "Face": 0,
+          "Near": 0,
+          "Action": 0,
+          "Accessory": 0,
+          "Group": 0,
+          "Collage": 0,
+          "Human": 0,
+          "Occlusion": 0,
+          "Info": 1,
+          "Blur": 1
+        }
       },
       "Type": 1,
       "Age": 60,

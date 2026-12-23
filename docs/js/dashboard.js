@@ -4,7 +4,7 @@
 // All user-visible copy goes through i18n t(); injected panels re-render on
 // language change (static [data-i18n] markup is handled by i18n.applyI18n).
 
-import { FIXTURE_PETS, encodeProfileBase64Url } from "./data.js";
+import { FIXTURE_PETS, encodeProfileBase64Url, SEVERE_ADVERSE_FIXTURE } from "./data.js";
 import {
   loadBundle, scoreUrgency, scoreAppeal, recommendTiers,
   scoreAppealWithBand, patronMatch, triage, quizArchetype,
@@ -15,6 +15,7 @@ import { generateTrafficEvents, makeBotBurst, renderSafetyPanel } from "./bots.j
 import { PHOTO_FLAGS, DEFAULT_FLAG_STATES, QUIZ_QUESTIONS } from "./photo_lab.js";
 import { renderProvenanceBadge, renderHumilityPanel } from "./provenance.js";
 import { REAL_LISTINGS, LISTING_CREDIT } from "./real_listings.js";
+import { HONESTY_COLUMNS, HONESTY_ROWS, HONESTY_SOURCE } from "./honesty_table.js";
 import { t, onLangChange } from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
@@ -26,6 +27,16 @@ let currentProfile = null;
 let lastPersona = null; // for Patron Match re-render after language switch
 let trafficEvents = [];
 const burstHistory = []; // {startTs} of every injected burst, replayed on re-render
+
+// Demo-corner staging: a chip stages an EXACT profile object for scoring (roster
+// passthrough — the same coded vector tools/check_site.mjs verifies). Any manual form
+// edit clears the stage so the next analysis falls back to friendly mapping.
+let stagedProfile = null; // roster pet entry or SEVERE_ADVERSE_FIXTURE
+let stagedKind = null; // "roster" | "fixture" | null
+let formDirty = false;
+let activeChipId = null;
+// Urgency board sort state (default: urgency desc — monotone by construction).
+const boardSort = { key: "urgency", dir: "desc" };
 
 async function init() {
   bundle = await loadBundle();
@@ -45,6 +56,9 @@ async function init() {
   renderHumilityPanel($("humility-panel"), manifest);
   renderArmLine();
   renderGallery();
+  buildDemoCorner();
+  renderUrgencyBoard($("urgency-board-host"));
+  renderHonestySection($("honesty-section"));
 
   // Language switch: regenerate deterministic traffic (same seed -> same ts/session/
   // numbers, freshly translated flags) and re-render every injected panel.
@@ -67,6 +81,9 @@ async function init() {
     if (lastPersona) renderPatronResults(lastPersona);
     const quizBtn = $("patron-quiz-btn");
     if (quizBtn && lastPersona) quizBtn.textContent = t("patron.retake");
+    buildDemoCorner(); // severe chip label is localized; roster labels are verbatim display names
+    renderUrgencyBoard($("urgency-board-host"));
+    renderHonestySection($("honesty-section"));
   });
 }
 
@@ -90,8 +107,12 @@ function bindForm() {
     ev.preventDefault();
     runAnalysis();
   });
-  // Live Photo Lab refresh as the profile is edited.
-  $("pet-form").addEventListener("input", () => renderPhotoLab());
+  // Live Photo Lab refresh as the profile is edited. A manual edit also un-stages any
+  // demo-corner chip so the next analysis uses friendly mapping, not the staged vector.
+  $("pet-form").addEventListener("input", () => {
+    formDirty = true;
+    renderPhotoLab();
+  });
 }
 
 function bindDemoButton() {
@@ -108,6 +129,12 @@ function bindDemoButton() {
     $("f-description").value = luna.description;
     const photoRadio = document.querySelector(`input[name="photo"][value="${luna.photo}"]`);
     if (photoRadio) photoRadio.checked = true;
+    // The Luna demo button is the friendly-mapping path: clear any chip staging first.
+    stagedProfile = null;
+    stagedKind = null;
+    formDirty = true;
+    activeChipId = null;
+    buildDemoCorner();
     runAnalysis(); // load-demo also scores immediately, per the demo flow
   });
 }
@@ -132,8 +159,10 @@ function collectProfile() {
 // ---------------- main analysis (v1) + triage card ----------------
 
 function runAnalysis() {
-  const profile = collectProfile();
-  if (!profile.name) {
+  const useStaged = !!stagedProfile && !formDirty;
+  const formProfile = collectProfile();
+  const profile = useStaged ? stagedProfile : formProfile;
+  if (!useStaged && !profile.name) {
     $("results").innerHTML = '<p class="notice">' + escapeHtml(t("dash.err_no_name")) + "</p>";
     return;
   }
@@ -144,7 +173,15 @@ function runAnalysis() {
     $("results").innerHTML = '<p class="notice">' + escapeHtml(t("common.load_error")) + "</p>";
     return;
   }
-  const { raw, notes } = toModelProfile(profile, maps);
+  let raw;
+  let notes = [];
+  if (useStaged) {
+    // Roster/fixture passthrough: the staged coded vector is scored verbatim — exactly
+    // what tools/check_site.mjs asserts, with no re-encoding in between.
+    raw = profile;
+  } else {
+    ({ raw, notes } = toModelProfile(profile, maps));
+  }
 
   const urgency = scoreUrgency(bundle, raw);
   const appeal = scoreAppeal(bundle, raw);
@@ -185,15 +222,45 @@ function runAnalysis() {
   renderMapNotes(notes);
   wireBadges($("results"));
   renderTriage(raw);
+  renderDemoNote(useStaged);
 
   const publishBtn = $("publish");
-  publishBtn.disabled = false;
-  publishBtn.onclick = () => {
-    const frag = "#p=" + encodeProfileBase64Url(currentProfile);
-    window.location.href = "campaign.html" + frag;
-  };
+  if (useStaged && stagedKind === "fixture") {
+    // The severe checker fixture has no roster identity; encoding it would NOT round-trip
+    // to the same vector on the campaign page, so publishing is honestly disabled.
+    publishBtn.disabled = true;
+    publishBtn.onclick = null;
+  } else if (useStaged) {
+    // Encode the roster DISPLAY profile: the campaign page resolves roster pets by id and
+    // scores the same staged vector, so published numbers match what is shown here.
+    const pet = stagedProfile;
+    publishBtn.disabled = false;
+    publishBtn.onclick = () => {
+      const frag = "#p=" + encodeProfileBase64Url({ ...pet.display, id: pet.pet_id });
+      window.location.href = "campaign.html" + frag;
+    };
+  } else {
+    publishBtn.disabled = false;
+    publishBtn.onclick = () => {
+      const frag = "#p=" + encodeProfileBase64Url(currentProfile);
+      window.location.href = "campaign.html" + frag;
+    };
+  }
 
   $("results").hidden = false;
+}
+
+// Honest note under the results while a demo chip is staged (roster vs fixture wording).
+function renderDemoNote(useStaged) {
+  const note = $("demo-note");
+  if (!note) return;
+  if (useStaged) {
+    note.hidden = false;
+    note.textContent = t(stagedKind === "fixture" ? "demo.note_severe" : "demo.note_roster");
+  } else {
+    note.hidden = true;
+    note.textContent = "";
+  }
 }
 
 // ---------------- triage decision card (v2) ----------------
@@ -205,11 +272,244 @@ function renderTriage(profile) {
     decision.intervention === "visibility-only"
       ? '<p class="ok-text">' + escapeHtml(t("triage.rm0_note")) + "</p>"
       : "";
+  // photo-help branch: offer the route to the Photo Lab so the intervention is actionable.
+  const routeNote =
+    decision.intervention === "photo-help"
+      ? '<p><button type="button" class="btn secondary" id="triage-route-lab">' + escapeHtml(t("triage.route_to_lab")) + "</button></p>"
+      : "";
   $("triage-card").innerHTML =
     "<h2>" + escapeHtml(t("triage.title")) + "</h2>" +
     '<p class="score-row"><span class="badge intervention-' + escapeHtml(decision.intervention) + '">' + escapeHtml(interventionLabel(decision.intervention)) + "</span></p>" +
-    '<ul class="reason-list">' + codesHtml + "</ul>" + costNote;
+    '<ul class="reason-list">' + codesHtml + "</ul>" + costNote + routeNote;
   $("triage-card").hidden = false;
+
+  const routeBtn = $("triage-route-lab");
+  if (routeBtn) {
+    routeBtn.addEventListener("click", () => {
+      $("photo-lab").scrollIntoView({ behavior: "smooth", block: "start" });
+      const firstFlag = document.querySelector('#photo-lab-flags input[name="pflags"]');
+      if (firstFlag) firstFlag.focus({ preventScroll: true });
+    });
+  }
+}
+
+// ---------------- demo corner (staged archetype chips) ----------------
+
+const DEMO_CHIPS = [
+  { id: "demo-showcase-calm" },      // Pixel — label from roster display.name (verbatim data)
+  { id: "demo-neglected-lowlight" }, // Kuro
+  { id: "luna" },
+  { id: "severe", labelKey: "demo.severe_chip" },
+];
+
+// Exported seam for tools/check_site.mjs: resolves a chip to the exact profile object
+// the click handler stages — same function, so the checker verifies the real UI path.
+export function resolveDemoChip(chipId, b) {
+  if (chipId === "severe") return { kind: "fixture", profile: SEVERE_ADVERSE_FIXTURE, display: null };
+  const pets = (b && b.roster && Array.isArray(b.roster.pets)) ? b.roster.pets : [];
+  const pet = pets.find((p) => p.pet_id === chipId);
+  return pet ? { kind: "roster", profile: pet, display: pet.display || null } : null;
+}
+
+function buildDemoCorner() {
+  const wrap = $("demo-chips");
+  if (!wrap) return;
+  wrap.textContent = "";
+  for (const chip of DEMO_CHIPS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn secondary chip-btn" + (activeChipId === chip.id ? " active" : "");
+    btn.setAttribute("data-chip", chip.id);
+    if (chip.labelKey) {
+      btn.textContent = t(chip.labelKey);
+    } else {
+      const resolved = resolveDemoChip(chip.id, bundle);
+      btn.textContent = (resolved && resolved.display && resolved.display.name) || chip.id;
+    }
+    btn.addEventListener("click", () => stageDemoChip(chip.id));
+    wrap.appendChild(btn);
+  }
+}
+
+function stageDemoChip(chipId) {
+  if (!bundleReady()) return;
+  const resolved = resolveDemoChip(chipId, bundle);
+  if (!resolved) return;
+  stagedProfile = resolved.profile;
+  stagedKind = resolved.kind;
+  formDirty = false;
+  activeChipId = chipId;
+
+  // Fill the visible form from display{} for transparency (roster chips only). Values are
+  // set programmatically, so no input events fire and staging survives until a manual edit.
+  const d = resolved.display;
+  if (d) {
+    $("f-name").value = d.name || "";
+    if (["cat", "dog", "other"].includes(d.species)) $("f-species").value = d.species;
+    $("f-breed").value = d.breed || "";
+    if (Number.isFinite(Number(d.age_years))) $("f-age").value = String(Number(d.age_years));
+    const colors = Array.isArray(d.colors) ? d.colors : [];
+    for (const cb of document.querySelectorAll('input[name="colors"]')) cb.checked = colors.includes(cb.value);
+    if (["female", "male", "unknown"].includes(d.gender)) $("f-gender").value = d.gender;
+    $("f-description").value = d.description || "";
+  } else {
+    // Fixture: label honestly; there is no mappable friendly profile behind this vector.
+    $("f-name").value = t("demo.severe_chip");
+  }
+
+  // Mirror the staged flag states into the Photo Lab checkboxes (defaults when the chip
+  // carries no flags block) so the lab never disagrees with what is being scored.
+  const defaults = flagDefaults();
+  const flags = d && d.flags && typeof d.flags === "object" ? d.flags : null;
+  for (const cb of document.querySelectorAll('input[name="pflags"]')) {
+    cb.checked = flags ? Number(flags[cb.value]) === 1 : (defaults[cb.value] ?? 0) === 1;
+  }
+
+  buildDemoCorner(); // refresh active-chip highlight + localized labels
+  renderPhotoLab();
+  runAnalysis();
+}
+
+// ---------------- urgency board (every listing ranked, one sortable table) ----------------
+
+// Exported pure builder for tools/check_site.mjs: roster pets + real starter listings,
+// each scored through the shipped m1_urgency model with passthrough coded columns.
+export function buildBoardRows(b) {
+  const rows = [];
+  const pets = (b && b.roster && Array.isArray(b.roster.pets)) ? b.roster.pets : [];
+  for (const pet of pets) {
+    rows.push({
+      id: pet.pet_id,
+      name: (pet.display && pet.display.name) || pet.pet_id,
+      source: "roster",
+      score: scoreUrgency(b, pet).score,
+    });
+  }
+  for (const l of REAL_LISTINGS) {
+    rows.push({
+      id: l.pet_id,
+      name: (l.display && l.display.name) || l.pet_id,
+      source: "listing",
+      score: scoreUrgency(b, l.raw).score,
+    });
+  }
+  return sortBoardRows(rows, boardSort.key, boardSort.dir);
+}
+
+// Exported pure sorter (checker re-verifies the ordering contract on click states).
+export function sortBoardRows(rows, key, dir) {
+  const mul = dir === "asc" ? 1 : -1;
+  const cmp =
+    key === "name"
+      ? (a, c) => mul * String(a.name).localeCompare(String(c.name))
+      : key === "source"
+        ? (a, c) => mul * (String(a.source).localeCompare(String(c.source)) || c.score - a.score)
+        : (a, c) => mul * (a.score - c.score);
+  return [...rows].sort((a, c) => cmp(a, c) || String(a.name).localeCompare(String(c.name)));
+}
+
+function renderUrgencyBoard(host) {
+  if (!host || !bundleReady()) return;
+  const rows = buildBoardRows(bundle);
+
+  // Desc line + cohort-context line: every number interpolated from data/artifacts.
+  const desc = $("board-desc");
+  if (desc) desc.textContent = t("board.desc", { r: rows.filter((x) => x.source === "roster").length, l: rows.filter((x) => x.source === "listing").length });
+  const ctx = $("board-ctx");
+  if (ctx) {
+    const policy = bundle.triage_policy && bundle.triage_policy.policy;
+    if (policy && Number.isFinite(policy.calm_u_max) && Number.isFinite(policy.fundraise_u_min)) {
+      ctx.textContent = t("board.ctx_label") + ": " + t("board.ctx", { calm: policy.calm_u_max.toFixed(3), fund: policy.fundraise_u_min.toFixed(3) });
+    } else {
+      ctx.textContent = ""; // no artifact -> no invented cohort numbers
+    }
+  }
+
+  host.textContent = "";
+  const table = document.createElement("table");
+  table.className = "tiers board-table";
+  const thead = document.createElement("thead");
+  const hr = document.createElement("tr");
+  const cols = [
+    { key: "name", label: t("board.col_pet") },
+    { key: "source", label: t("board.col_source") },
+    { key: "urgency", label: t("board.col_urgency") },
+  ];
+  for (const col of cols) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = col.label;
+    th.setAttribute("aria-sort", boardSort.key === col.key ? (boardSort.dir === "asc" ? "ascending" : "descending") : "none");
+    th.addEventListener("click", () => {
+      if (boardSort.key === col.key) boardSort.dir = boardSort.dir === "asc" ? "desc" : "asc";
+      else { boardSort.key = col.key; boardSort.dir = col.key === "urgency" ? "desc" : "asc"; }
+      renderUrgencyBoard(host);
+    });
+    hr.appendChild(th);
+  }
+  thead.appendChild(hr);
+  table.appendChild(thead);
+
+  const tbody = document.createElement("tbody");
+  for (const row of rows) {
+    const tr = document.createElement("tr");
+    const tdName = document.createElement("td");
+    tdName.textContent = row.name; // roster/dataset text via textContent — no injection surface
+    const tdSrc = document.createElement("td");
+    tdSrc.textContent = t(row.source === "roster" ? "board.src_roster" : "board.src_listing");
+    const tdScore = document.createElement("td");
+    tdScore.textContent = row.score.toFixed(3);
+    tr.append(tdName, tdSrc, tdScore);
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+
+  // Single provenance badge for the board: one model (m1_urgency) scores every row.
+  const badge = el("p", "muted");
+  const span = document.createElement("span");
+  span.setAttribute("data-prov", "urgency");
+  badge.appendChild(span);
+  host.append(badge, table);
+  wireBadges(host);
+}
+
+// ---------------- honesty table (verbatim writeup replica) ----------------
+
+// Exported seam for tools/check_site.mjs: createElement-only render so the checker can
+// walk rows/cells under a stubbed document. Cells are artifact text, verbatim by design.
+export function renderHonestySection(host) {
+  if (!host) return;
+  host.textContent = "";
+  const h2 = document.createElement("h2");
+  h2.textContent = t("honesty.section_title");
+  host.appendChild(h2);
+  const note = el("p", "muted");
+  note.textContent = t("honesty.note") + " (" + HONESTY_SOURCE + ")";
+  host.appendChild(note);
+  const table = document.createElement("table");
+  table.className = "tiers honesty-table";
+  const thead = document.createElement("thead");
+  const hr = document.createElement("tr");
+  for (const col of HONESTY_COLUMNS) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = String(col); // verbatim column names from the generated module
+    hr.appendChild(th);
+  }
+  thead.appendChild(hr);
+  table.appendChild(thead);
+  const tbody = document.createElement("tbody");
+  for (const row of HONESTY_ROWS) {
+    const tr = document.createElement("tr");
+    for (const cell of row) {
+      const td = document.createElement("td");
+      td.textContent = String(cell); // verbatim writeup text, source language preserved
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  host.appendChild(table);
 }
 
 // Intervention machine-code -> translated display label (triage.int.* keys).

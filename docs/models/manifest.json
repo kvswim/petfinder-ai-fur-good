@@ -207,9 +207,9 @@
     "format": "pet-roster-v2",
     "model_name": "pet_roster",
     "file": "pet_roster.json",
-    "sha256": "266b950f44797a3c64d8e4dda0b4a1db4e761218c93bc270f2acb0046c4e076b",
-    "size_bytes": 15974,
-    "note": "Roster v2: site fixture pets (deep-link targets for Patron Match; feature columns built through src/ml/label_maps.friendly_to_dataset_columns from FIXTURE_PROFILES, a verbatim build-time copy of docs/js/data.js FIXTURE_PETS) + two staged triage-branch archetypes (flag states = the rules' exact argmax/argmin reachable configs; M1 fields chosen by deterministic first-fit scan against models/triage_policy.json cuts \u2014 staging lives inside the reachable space, thresholds are never bent) + the 10 deterministic pool pets (same seed/picks as v1). display{} blocks are UI metadata; feature columns are model input and must not be repurposed. photo is a placeholder the web layer maps/replaces."
+    "sha256": "adfe8977af445ab53add364190f27baf32c164261503ed38b5e79d63e0861231",
+    "size_bytes": 16825,
+    "note": "Roster v2: site fixture pets (deep-link targets for Patron Match; feature columns built through src/ml/label_maps.friendly_to_dataset_columns from FIXTURE_PROFILES, a verbatim build-time copy of docs/js/data.js FIXTURE_PETS) + two staged triage-branch archetypes (flag states = the rules' exact argmax/argmin reachable configs; M1 fields chosen by deterministic first-fit scan against models/triage_policy.json cuts \u2014 staging lives inside the reachable space, thresholds are never bent) + the 10 deterministic pool pets (same seed/picks as v1). display{} blocks are UI metadata; feature columns are model input and must not be repurposed. photo is a placeholder the web layer maps/replaces. ARCHETYPE FLAG STAGING LIVES IN TWO SYNCED LOCATIONS: top-level 12-flag fields (what docs/js inference_api reads for triage/appeal scoring) and display.flags (additive UI mirror, same build-time source dict)."
   },
   "label_maps": {
     "format": "label-maps-v1",
@@ -234,5 +234,13 @@
       "value": null,
       "trust_tier": "random-holdout"
     }
+  },
+  "demo_donor_sample": {
+    "format": "demo-donor-sample-v1",
+    "model_name": "demo_donor_sample",
+    "file": "demo_donor_sample.json",
+    "sha256": "eee3b9312945140092a1f4b730e04e4230aa60e9f195d6d80428676449a9fe35",
+    "size_bytes": 33111,
+    "note": "synthetic seeded sample of generator regime A; not real donor data \u2014 powers the resurface panel demo; deterministic seed 42."
   }
 }

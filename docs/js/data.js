@@ -91,3 +91,11 @@ export function readProfileFromLocation(loc) {
     return null;
   }
 }
+
+// Mirrors the severe adverse vector asserted in tools/check_site.mjs (single source of
+// truth for the dashboard demo-corner chip): demographic columns only — no photo flags.
+// Scored verbatim (roster passthrough) so the UI shows exactly what the checker verifies.
+export const SEVERE_ADVERSE_FIXTURE = {
+  Type: 2, Age: 168, Breed1: 266, Gender: 2, Health: 2, Vaccinated: 2,
+  Dewormed: 3, Sterilized: 1, Fee: 200, Quantity: 1, PhotoAmt: 0, VideoAmt: 0,
+};

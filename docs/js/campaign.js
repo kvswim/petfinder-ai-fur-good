@@ -343,6 +343,10 @@ function handlePaid(amount) {
       n: streak,
     });
   }
+
+  // Post-pledge CTA to the donor home page (receipts + streak live there).
+  const cta = $("donor-cta");
+  if (cta) cta.hidden = false;
 }
 
 // ---- helpers ----

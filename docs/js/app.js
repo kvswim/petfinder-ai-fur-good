@@ -33,6 +33,12 @@ export const scoreAppealWithBand = lab.scoreAppealWithBand;
 export const patronMatch = lab.patronMatch;
 export const triage = lab.triage;
 
+// v3 (M3b, additive): churn risk + resurface ranking — exported by inference_api only.
+// Under the legacy USE_MOCK=true path these stay undefined (mock_inference.js has no
+// equivalents), so consumers MUST guard with typeof checks and degrade honestly.
+export const scoreChurn = impl.scoreChurn;
+export const rankResurface = impl.rankResurface;
+
 // Quiz UI layer (app-side constants, model-independent) — always from photo_lab.js.
 export { QUIZ_QUESTIONS, quizArchetype };
 

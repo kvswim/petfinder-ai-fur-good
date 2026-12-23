@@ -242,3 +242,16 @@ footer.site p { margin: 0.2rem auto; }
 @media (min-width: 40rem) {
   .split { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; }
 }
+
+/* ---- P4-surfaces: demo corner, urgency board, honesty table, donor home ---- */
+.chip-btn.active { outline: 2px solid var(--brand); outline-offset: 1px; }
+#demo-chips .chip-btn { font-size: 0.85rem; }
+.board-table th { cursor: pointer; user-select: none; white-space: nowrap; }
+.board-table th[aria-sort="none"]::after { content: " ↕"; opacity: 0.45; }
+.board-table th[aria-sort="ascending"]::after { content: " ↑"; }
+.board-table th[aria-sort="descending"]::after { content: " ↓"; }
+.honesty-table td { font-size: 0.85rem; vertical-align: top; }
+.resurface-table td { font-size: 0.85rem; vertical-align: top; }
+.resurface-table .ask-amt { font-weight: 600; white-space: nowrap; }
+.resurface-table td .badge { margin-left: 0.35rem; font-size: 0.62rem; }
+.reason-cell { color: var(--ink-soft); max-width: 34rem; }
