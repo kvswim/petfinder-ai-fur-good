@@ -25,7 +25,7 @@ Every metric names its trust tier: random-holdout, shifted-holdout, or read-back
 
 **M4 bot filter: Gate G3 PASSED on rules.** On 2,000 held-out simulated sessions (30% injected bots), native thresholds ported from the shipped JS flagged bursts and sub-human gaps at 100%, repeat floods at 96.1%, overall recall 0.9878 at FP rate 0.0, precision 1.0 (random-holdout on simulated data). An IsolationForest cross-check failed as a detector, recall 0.0455; it ships nowhere and is reported as evidence that the simple rules earned their place.
 
-**Parity.** Each model exports to sha256-pinned JSON listed in models/manifest.json. tools/parity_test.py compares Python and browser scorers on carved rows; measured max absolute difference 0.0 at n=2,000 per model (parity suite). Total payload: 1.32 MB raw across six model files, 0.28 MB gzipped (measured locally).
+**Parity.** Each model exports to sha256-pinned JSON listed in models/manifest.json. tools/parity_test.py compares Python and browser scorers on carved rows; measured max absolute difference 0.0 — n=2,000 carved rows each for the four model tasks, while the churn task uses its own 469-row donor-level carve (parity suite). Total payload: 1.39 MB raw across ten bundled JSON artifacts (five models plus five support files), 0.28 MB gzipped (measured locally).
 
 ## Impact & Viability
 
