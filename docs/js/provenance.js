@@ -43,10 +43,11 @@ export function renderProvenanceBadge(el, pedigree) {
 }
 
 // Convenience: attach badges to every element matching selector inside root,
-// each citing models[modelKey].pedigree from the loaded manifest.
+// each citing a flat-v2 manifest entry's pedigree (manifest[modelKey].pedigree).
 export function renderManifestBadges(root, manifest, modelKey) {
   if (!root || typeof document === "undefined") return [];
-  const pedigree = manifest && manifest.models && manifest.models[modelKey] && manifest.models[modelKey].pedigree;
+  const entry = manifest && manifest[modelKey];
+  const pedigree = entry ? entry.pedigree : undefined;
   const out = [];
   for (const el of root.querySelectorAll("[data-provenance]")) {
     out.push(renderProvenanceBadge(el, pedigree));
@@ -54,10 +55,13 @@ export function renderManifestBadges(root, manifest, modelKey) {
   return out;
 }
 
-// Humility panel: renders 2-3 known-blind-spot strings from manifest.blind_spots.
+// Humility panel: renders the full manifest.blind_spots array (real entries include
+// threshold miss-rates, over-firing rates, validation gaps, synthetic-layer framing,
+// and amount-model degradation). Conditional m4 "SIMULATED logs" framing is rendered
+// ONLY when present in the artifacts (currently absent -> nothing fabricated).
 export function renderHumilityPanel(el, manifest) {
   if (!el || typeof document === "undefined") return;
-  const spots = (manifest && Array.isArray(manifest.blind_spots)) ? manifest.blind_spots.slice(0, 3) : [];
+  const spots = (manifest && Array.isArray(manifest.blind_spots)) ? [...manifest.blind_spots] : [];
   el.textContent = "";
 
   const h2 = document.createElement("h2");
@@ -83,6 +87,19 @@ export function renderHumilityPanel(el, manifest) {
   note.className = "muted";
   note.textContent = t("prov.humility_note");
   el.appendChild(note);
+
+  // Conditional M4 framing: rendered verbatim only if the artifacts ship it.
+  const m4 = manifest && (manifest.m4_simulated_logs || manifest.bot_filter_simulated);
+  if (m4 && typeof m4.note === "string" && m4.note.trim()) {
+    const det = document.createElement("details");
+    const sum = document.createElement("summary");
+    sum.textContent = "M4 bot-filter framing (simulated logs)";
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = m4.note;
+    det.append(sum, p);
+    el.appendChild(det);
+  }
 }
 
 export { escapeHtml };

@@ -8,8 +8,9 @@ import { FIXTURE_PETS, encodeProfileBase64Url } from "./data.js";
 import {
   loadBundle, scoreUrgency, scoreAppeal, recommendTiers,
   scoreAppealWithBand, patronMatch, triage, quizArchetype,
-  loadManifest, FALLBACK_MANIFEST,
+  loadManifest,
 } from "./app.js";
+import { loadLabelMaps, toModelProfile } from "./profile_mapper.js";
 import { generateTrafficEvents, makeBotBurst, renderSafetyPanel } from "./bots.js";
 import { PHOTO_FLAGS, DEFAULT_FLAG_STATES, QUIZ_QUESTIONS } from "./photo_lab.js";
 import { renderProvenanceBadge, renderHumilityPanel } from "./provenance.js";
@@ -18,7 +19,8 @@ import { t, onLangChange } from "./i18n.js";
 const $ = (id) => document.getElementById(id);
 
 let bundle = null;
-let manifest = FALLBACK_MANIFEST;
+let manifest = null; // real flat-v2 models/manifest.json (null when unreachable -> graceful degradation)
+let maps = null; // label_maps.json consumed verbatim by the app-layer mapper
 let currentProfile = null;
 let lastPersona = null; // for Patron Match re-render after language switch
 let trafficEvents = [];
@@ -26,7 +28,12 @@ const burstHistory = []; // {startTs} of every injected burst, replayed on re-re
 
 async function init() {
   bundle = await loadBundle();
-  manifest = await loadManifest(FALLBACK_MANIFEST);
+  manifest = await loadManifest();
+  try {
+    maps = await loadLabelMaps();
+  } catch (e) {
+    maps = null; // honest degradation: analysis below shows an error instead of guessing
+  }
   bindForm();
   bindDemoButton();
   rebuildTraffic();
@@ -35,6 +42,7 @@ async function init() {
   buildPhotoLab();
   wirePatronMatch();
   renderHumilityPanel($("humility-panel"), manifest);
+  renderArmLine();
 
   // Language switch: regenerate deterministic traffic (same seed -> same ts/session/
   // numbers, freshly translated flags) and re-render every injected panel.
@@ -52,10 +60,16 @@ async function init() {
       renderPhotoLab();
     }
     renderHumilityPanel($("humility-panel"), manifest);
+    renderArmLine();
     if (lastPersona) renderPatronResults(lastPersona);
     const quizBtn = $("patron-quiz-btn");
     if (quizBtn && lastPersona) quizBtn.textContent = t("patron.retake");
   });
+}
+
+// True when the real bundle loaded with model artifacts present.
+function bundleReady() {
+  return !!bundle && bundle.fallback !== true;
 }
 
 // Deterministic traffic rebuild: base stream + every burst previously injected.
@@ -122,9 +136,16 @@ function runAnalysis() {
   }
   currentProfile = profile;
 
-  const urgency = scoreUrgency(bundle, profile);
-  const appeal = scoreAppeal(bundle, profile);
-  const tiers = recommendTiers(bundle, profile);
+  // App-layer mapping: friendly form shape -> dataset-format raw columns via label_maps.json.
+  if (!maps || !bundleReady()) {
+    $("results").innerHTML = '<p class="notice">' + escapeHtml(t("common.load_error")) + "</p>";
+    return;
+  }
+  const { raw, notes } = toModelProfile(profile, maps);
+
+  const urgency = scoreUrgency(bundle, raw);
+  const appeal = scoreAppeal(bundle, raw);
+  const tiers = recommendTiers(bundle, raw);
 
   // Urgency block (with provenance badge)
   const pct = Math.round(urgency.score * 100);
@@ -142,14 +163,15 @@ function runAnalysis() {
     '<div class="score-row"><span class="score-big">' + appeal.score + '</span><span class="muted">' + escapeHtml(t("dash.out_of_100")) + "</span></div>" +
     "<p><strong>" + escapeHtml(t("dash.tips_intro")) + '</strong></p><ol class="tips-list">' + tipsHtml + "</ol>";
 
-  // Tier table (header carries the donor-model provenance badge)
+  // Tier table (header carries the donor-model provenance badge). Amounts render in RM:
+  // the M3 models' own basis strings quote RM, so displaying "$" would misreport the model.
   const rows = tiers
     .map(
       (tier) =>
         "<tr><td>" + escapeHtml(tier.tier_label) + " " + (tier.recommended ? '<span class="badge">' + escapeHtml(t("common.recommended")) + "</span>" : "") + "</td>" +
-        "<td>$" + tier.amount + "</td>" +
+        "<td>RM" + tier.amount + "</td>" +
         "<td>" + Math.round(tier.p_donate * 100) + "%</td>" +
-        "<td>$" + tier.range[0] + " – $" + tier.range[1] + "</td></tr>"
+        "<td>RM" + tier.range[0] + " – RM" + tier.range[1] + "</td></tr>"
     )
     .join("");
   $("tiers-card").innerHTML =
@@ -157,8 +179,9 @@ function runAnalysis() {
     '<table class="tiers"><thead><tr><th scope="col">' + escapeHtml(t("dash.col_tier")) + "</th><th scope=\"col\">" + escapeHtml(t("dash.col_amount")) + "</th><th scope=\"col\">" + escapeHtml(t("dash.col_pdonate")) + "</th><th scope=\"col\">" + escapeHtml(t("dash.col_funds")) + "</th></tr></thead><tbody>" +
     rows + "</tbody></table>";
 
+  renderMapNotes(notes);
   wireBadges($("results"));
-  renderTriage(profile);
+  renderTriage(raw);
 
   const publishBtn = $("publish");
   publishBtn.disabled = false;
@@ -198,17 +221,33 @@ function photoLabProfile() {
   return p.name ? p : FIXTURE_PETS[0]; // Luna placeholder until the form has a name
 }
 
+// Effective flag defaults: the shipped rules' `defaults` block when the real bundle is
+// live (m2_appeal_rules.json), else the mock-era photo_lab constants. Chips and the
+// "N flags pinned" count both derive from this so they never disagree with the model.
+function flagDefaults() {
+  const d = { ...DEFAULT_FLAG_STATES };
+  const rules = bundle && !bundle.fallback ? bundle.rules : null;
+  if (rules && rules.defaults) {
+    for (const f of PHOTO_FLAGS) {
+      if (rules.defaults[f] !== undefined) d[f] = Number(rules.defaults[f]) ? 1 : 0;
+    }
+  }
+  return d;
+}
+
 function photoLabOverrides() {
+  const defaults = flagDefaults();
   const overrides = {};
   for (const cb of document.querySelectorAll('input[name="pflags"]')) {
     const on = cb.checked ? 1 : 0;
-    if (on !== DEFAULT_FLAG_STATES[cb.value]) overrides[cb.value] = on;
+    if (on !== (defaults[cb.value] ?? 0)) overrides[cb.value] = on;
   }
   return overrides;
 }
 
 function buildPhotoLab() {
   const wrap = $("photo-lab-flags");
+  const defaults = flagDefaults();
   wrap.textContent = "";
   for (const flag of PHOTO_FLAGS) {
     const label = document.createElement("label");
@@ -216,7 +255,7 @@ function buildPhotoLab() {
     cb.type = "checkbox";
     cb.name = "pflags";
     cb.value = flag;
-    cb.checked = DEFAULT_FLAG_STATES[flag] === 1;
+    cb.checked = (defaults[flag] ?? 0) === 1;
     cb.addEventListener("change", renderPhotoLab);
     label.append(cb, document.createTextNode(" " + flag));
     wrap.appendChild(label);
@@ -224,7 +263,32 @@ function buildPhotoLab() {
   renderPhotoLab();
 }
 
+// Honest mapping notes (unknown-breed / out-of-distribution fallbacks declared by
+// label_maps.json) rendered verbatim under a localized heading.
+function renderMapNotes(notes) {
+  const box = $("map-notes");
+  if (!box) return;
+  if (!notes || !notes.length) {
+    box.hidden = true;
+    box.textContent = "";
+    return;
+  }
+  box.hidden = false;
+  box.textContent = "";
+  const h2 = document.createElement("h2");
+  h2.textContent = t("dash.map_notes_title");
+  box.appendChild(h2);
+  const ul = document.createElement("ul");
+  for (const n of notes) {
+    const li = document.createElement("li");
+    li.textContent = n.text; // artifact-declared text, verbatim by design
+    ul.appendChild(li);
+  }
+  box.appendChild(ul);
+}
+
 function renderPhotoLab() {
+  if (!bundleReady()) return; // arm line + honesty note carry the failure state instead
   const profile = photoLabProfile();
   const overrides = photoLabOverrides();
   const res = scoreAppealWithBand(profile, overrides);
@@ -341,6 +405,10 @@ function openQuizModal() {
 
 function renderPatronResults(persona) {
   lastPersona = persona;
+  if (!bundleReady()) {
+    $("patron-results").innerHTML = '<p class="notice">' + escapeHtml(t("common.load_error")) + "</p>";
+    return;
+  }
   const ranked = patronMatch(bundle, persona);
   const list = $("patron-results");
   list.textContent = "";
@@ -350,15 +418,26 @@ function renderPatronResults(persona) {
     " (" + Object.entries(persona.weights).map(([k, v]) => k + " " + v).join(", ") + ")";
   list.appendChild(head);
 
+  // Roster v2 is the source of truth for display fields (16 pets: fixtures + staged
+  // archetypes + pool). Fixture ids also resolve through FIXTURE_PETS as a fallback.
+  const rosterPets = (bundle && bundle.roster && Array.isArray(bundle.roster.pets)) ? bundle.roster.pets : [];
+  const findPet = (petId) => {
+    const rp = rosterPets.find((p) => p.pet_id === petId);
+    if (rp) return { ...rp.display, id: rp.pet_id };
+    const fp = FIXTURE_PETS.find((p) => p.id === petId);
+    return fp ? { ...fp } : null;
+  };
+
   const ol = document.createElement("ol");
   for (const row of ranked) {
-    const pet = FIXTURE_PETS.find((p) => p.id === row.pet_id);
+    const pet = findPet(row.pet_id);
+    if (!pet) continue; // never happened in tests; skip rather than render undefined
     const li = document.createElement("li");
     const link = document.createElement("a");
     link.href = "campaign.html#p=" + encodeProfileBase64Url(pet);
-    link.textContent = pet.name + " — " + t("patron.weekly", { n: "$" + row.weekly_amount });
+    link.textContent = pet.name + " — " + t("patron.weekly", { n: "RM" + row.weekly_amount });
     const reason = el("span", "muted");
-    reason.textContent = " · " + row.fit_reason;
+    reason.textContent = " · " + row.fit_reason; // patronMatch output, verbatim
     li.append(link, reason);
     ol.appendChild(li);
   }
@@ -378,14 +457,39 @@ function wireBotBurstButton() {
   });
 }
 
-// ---------------- provenance badges ----------------
+// ---------------- provenance badges + arm/note line ----------------
+
+// Flat-v2 manifest keys per scored surface (real models/manifest.json shape).
+const PROV_MANIFEST_KEYS = { urgency: "m1_urgency", appeal: "m2_appeal_rules", donor_response: "m3_donate_prob" };
 
 function wireBadges(root) {
-  const map = { urgency: "urgency", appeal: "appeal", donor_response: "donor_response" };
   for (const span of root.querySelectorAll("[data-prov]")) {
-    const key = map[span.getAttribute("data-prov")];
-    const pedigree = manifest && manifest.models && manifest.models[key] ? manifest.models[key].pedigree : null;
-    renderProvenanceBadge(span, pedigree);
+    const key = PROV_MANIFEST_KEYS[span.getAttribute("data-prov")];
+    const entry = manifest && manifest[key] ? manifest[key] : null;
+    renderProvenanceBadge(span, entry ? entry.pedigree : null);
+  }
+}
+
+// Photo Lab honesty line: the shipped appeal arm + the Gate G1 failure note VERBATIM
+// from the real manifest (m2_appeal_rules.note). Degrades to nothing when offline.
+function renderArmLine() {
+  const box = $("photo-lab-arm");
+  if (!box) return;
+  box.textContent = "";
+  const entry = manifest && manifest.m2_appeal_rules ? manifest.m2_appeal_rules : null;
+  if (!entry || !entry.arm) return; // no manifest -> no fabricated claims
+  const head = el("p", "muted");
+  head.innerHTML = "<strong>" + escapeHtml(t("photo_lab.arm_prefix")) + "</strong> " + escapeHtml(entry.arm);
+  box.appendChild(head);
+  if (entry.note) {
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Gate G1 note (verbatim, from manifest)";
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = entry.note; // artifact text, verbatim by design
+    details.append(summary, p);
+    box.appendChild(details);
   }
 }
 

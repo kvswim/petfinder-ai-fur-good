@@ -20,12 +20,12 @@ Or run any static server rooted at `docs/`. Automated equivalents live in
      0–100 with **exactly 3** improvement tips; a 3-row tier table (label, amount, P(donate),
      predicted funds range) with exactly one "recommended" badge.
 3. **Determinism spot-check** — Click **Run AI analysis** again with the same profile.
-   *Expected:* identical numbers every time (mock inference is a fixed function; no randomness).
+   *Expected:* identical numbers every time (inference is deterministic — same profile in, same scores out; no randomness anywhere).
 4. **Publish campaign** — Click **Publish campaign**.
    *Expected:* browser navigates to `campaign.html#p=<base64url JSON>` and renders Luna's story
    card, "Photo health" appeal section with 3 tips, progress bar, share button, and tier buttons
    ranked by P(donate).
-5. **Simulated pledge** — Click a tier button, e.g. $25 Champion. The modal shows the banner
+5. **Simulated pledge** — Click a tier button, e.g. RM25 Starter (tiers are RM25 / RM50 / RM100). The modal shows the banner
    **"Simulated checkout - Stripe test-mode demo, no real payment is processed"**. Try an empty
    card number first (expect a client-side validation message), then `4242 4242 4242 4242`,
    expiry `12/28`, CVC `123`, and click **Pay**.

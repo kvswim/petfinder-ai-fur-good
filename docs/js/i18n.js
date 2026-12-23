@@ -20,6 +20,7 @@ const en = {
   "common.recommended": "recommended",
   "common.language": "Language",
   "common.main_aria": "Main",
+  "common.load_error": "Model bundle or label maps failed to load — scoring is unavailable. Serve the site over HTTP and re-run tools/build_site.mjs.",
 
   // species (display labels; form values stay cat/dog/other)
   "species.cat": "Cat",
@@ -99,6 +100,7 @@ const en = {
   "dash.appeal_title": "Appeal score",
   "dash.out_of_100": "out of 100",
   "dash.tips_intro": "3 improvement tips:",
+  "dash.map_notes_title": "Mapping notes (honest fallbacks):",
   "dash.tiers_title": "Recommended donation tiers",
   "dash.col_tier": "Tier",
   "dash.col_amount": "Amount",
@@ -142,6 +144,7 @@ const en = {
   "photo_lab.legend": "Composition flags (toggle to scrub the prediction)",
   "photo_lab.hint_demo": "Showing Luna's demo profile — fill the form above to scrub your own pet.",
   "photo_lab.band": "band [{lo}, {hi}] · {n} flag(s) pinned",
+  "photo_lab.arm_prefix": "appeal arm:",
   "photo.tip.subject_focus":
     "Recapture with the pet's eyes tack-sharp — subject focus is the heaviest positive signal in the flag table.",
   "photo.tip.eyes": "Get eye contact: photos where the animal looks into the lens rate markedly higher.",
@@ -227,7 +230,7 @@ const en = {
     "Reported honestly per plan section 5 trust-tier rules; worst-miss numbers come from training metrics JSON.",
 
   // checkout modal (simulated) — banner text is the required simulated-payment label
-  "checkout.title": "Donate to {pet} — {tier} (${amount})",
+  "checkout.title": "Donate to {pet} — {tier} (RM{amount})",
   "checkout.aria": "Simulated checkout",
   "checkout.banner": "Simulated checkout - Stripe test-mode demo, no real payment is processed",
   "checkout.note":
@@ -235,7 +238,7 @@ const en = {
   "checkout.card": "Card number",
   "checkout.expiry": "Expiry (MM/YY)",
   "checkout.cvc": "CVC",
-  "checkout.pay": "Pay ${amount} (simulated)",
+  "checkout.pay": "Pay RM{amount} (simulated)",
   "checkout.err_number": "Card number must be 16 digits (demo: try 4242 4242 4242 4242).",
   "checkout.err_expiry_format": "Expiry must be MM/YY.",
   "checkout.err_expiry_month": "Expiry month must be 01-12.",
@@ -256,9 +259,9 @@ const en = {
   "camp.ph_sub": "appeal score, out of 100",
   "camp.ph_tips": "3 tips to improve this campaign:",
   "camp.progress_title": "Campaign progress",
-  "camp.raised": "of ${goal} goal · ",
+  "camp.raised": "of RM{goal} goal · ",
   "camp.aria_raised": "Funds raised",
-  "camp.note_local": "includes ${n} pledged from this browser",
+  "camp.note_local": "includes RM{n} pledged from this browser",
   "camp.note_seeded": "seeded from campaign hash; pledges from this browser add live",
   "camp.streak_one":
     "Thanks! You are donor {id} — giving streak: {n} day. Come back tomorrow to keep it alive.",
@@ -268,7 +271,7 @@ const en = {
   "camp.copied": "Link copied to clipboard!",
   "camp.copy_failed": "Copy failed — share this URL: {url}",
   "camp.tiers_title": "Ways to help (ranked by predicted likelihood)",
-  "camp.tier_meta": "~{p}% likely to pledge · funds ${lo}–${hi}",
+  "camp.tier_meta": "~{p}% likely to pledge · funds RM{lo}–RM{hi}",
 };
 
 const ms = {
@@ -279,6 +282,7 @@ const ms = {
   "common.recommended": "disyorkan",
   "common.language": "Bahasa",
   "common.main_aria": "Utama",
+  "common.load_error": "Bundle model atau peta label gagal dimuatkan — pemarkahan tidak tersedia. Sediakan laman melalui HTTP dan jalankan semula tools/build_site.mjs.",
 
   // species
   "species.cat": "Kucing",
@@ -358,6 +362,7 @@ const ms = {
   "dash.appeal_title": "Skor appeal",
   "dash.out_of_100": "daripada 100",
   "dash.tips_intro": "3 tip penambahbaikan:",
+  "dash.map_notes_title": "Nota pemetaan (fallback jujur):",
   "dash.tiers_title": "Tier sumbangan disyorkan",
   "dash.col_tier": "Tier",
   "dash.col_amount": "Jumlah",
@@ -401,6 +406,7 @@ const ms = {
   "photo_lab.legend": "Flag komposisi (togol untuk imbas ramalan)",
   "photo_lab.hint_demo": "Menunjukkan profil demo Luna — isi borang di atas untuk imbas haiwan anda sendiri.",
   "photo_lab.band": "jalur [{lo}, {hi}] · {n} flag dipatok",
+  "photo_lab.arm_prefix": "arm appeal:",
   "photo.tip.subject_focus":
     "Ambil semula foto dengan mata haiwan tajam sempurna — tumpuan subjek isyarat positif paling berat dalam jadual flag.",
   "photo.tip.eyes": "Dapatkan kontak mata: foto haiwan memandang kamera dinilai jauh lebih tinggi.",
@@ -486,7 +492,7 @@ const ms = {
     "Dilaporkan secara jujur mengikut peraturan trust-tier seksyen 5 pelan; angka kesilapan terburuk datang daripada JSON metrik latihan.",
 
   // checkout modal (simulated)
-  "checkout.title": "Derma untuk {pet} — {tier} (${amount})",
+  "checkout.title": "Derma untuk {pet} — {tier} (RM{amount})",
   "checkout.aria": "Checkout simulasi",
   "checkout.banner": "Checkout simulasi - demo mod ujian Stripe, tiada pembayaran sebenar diproses",
   "checkout.note":
@@ -494,7 +500,7 @@ const ms = {
   "checkout.card": "Nombor kad",
   "checkout.expiry": "Tamat guna (MM/YY)",
   "checkout.cvc": "CVC",
-  "checkout.pay": "Bayar ${amount} (simulasi)",
+  "checkout.pay": "Bayar RM{amount} (simulasi)",
   "checkout.err_number": "Nombor kad mesti 16 digit (demo: cuba 4242 4242 4242 4242).",
   "checkout.err_expiry_format": "Tamat guna mesti MM/YY.",
   "checkout.err_expiry_month": "Bulan tamat guna mesti 01-12.",
@@ -515,9 +521,9 @@ const ms = {
   "camp.ph_sub": "skor appeal, daripada 100",
   "camp.ph_tips": "3 tip untuk memperbaiki campaign ini:",
   "camp.progress_title": "Kemajuan campaign",
-  "camp.raised": "{raised} daripada sasaran ${goal} · ",
+  "camp.raised": "daripada sasaran RM{goal} · ",
   "camp.aria_raised": "Dana terkumpul",
-  "camp.note_local": "termasuk ${n} dijanjikan dari pelayar ini",
+  "camp.note_local": "termasuk RM{n} dijanjikan dari pelayar ini",
   "camp.note_seeded": "diseedi dari hash campaign; janji dari pelayar ini ditambah secara langsung",
   "camp.streak_one": "Terima kasih! Anda penderma {id} — streak memberi: {n} hari. Kembali esok untuk kekalkannya.",
   "camp.streak_many": "Terima kasih! Anda penderma {id} — streak memberi: {n} hari. Kembali esok untuk kekalkannya.",
@@ -525,7 +531,7 @@ const ms = {
   "camp.copied": "Pautan disalin ke clipboard!",
   "camp.copy_failed": "Gagal menyalin — kongsikan URL ini: {url}",
   "camp.tiers_title": "Cara membantu (disusun mengikut kebarangkalian dijangka)",
-  "camp.tier_meta": "~{p}% mungkin berjanji · dana ${lo}–${hi}",
+  "camp.tier_meta": "~{p}% mungkin berjanji · dana RM{lo}–RM{hi}",
 };
 
 export const DICT = Object.freeze({ en: Object.freeze(en), ms: Object.freeze(ms) });

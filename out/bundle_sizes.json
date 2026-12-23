@@ -1,13 +1,13 @@
 {
-  "timestamp_utc": "2026-12-22T16:52:20Z",
-  "files_total": 36,
-  "bytes_total": 1504981,
+  "timestamp_utc": "2026-12-23T04:52:13Z",
+  "files_total": 40,
+  "bytes_total": 1556494,
   "by_dir": {
-    "models": 1337718,
-    "js": 131588,
-    "(root)": 25815,
+    "models": 1370516,
+    "js": 149617,
+    "(root)": 25979,
     "css": 7221,
-    "img": 2639
+    "img": 3161
   },
   "notes": "Static-site payload measured with fs.stat sizes (bytes). GitHub Pages budget target: < 2 MB. Real model artifacts copied from models/ this run."
 }

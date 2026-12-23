@@ -200,7 +200,7 @@ export function patronMatch(bundle, persona) {
       dot,
       row: {
         pet_id: pet.id,
-        weekly_amount: Math.round(2 + 18 * dot), // $2..$20/week — sane micro-sponsorship range
+        weekly_amount: Math.round(2 + 18 * dot), // RM2..RM20/week — sane micro-sponsorship range
         fit_reason: t("patron.fit", {
             archetype: persona.archetype,
             pet: pet.name,
@@ -235,11 +235,17 @@ function validatePersona(persona) {
 // triage(profile) -> {intervention, reason_codes}: pure client rules over the
 // v1 urgency score and v2 banded appeal. Willing to decline monetization.
 // ---------------------------------------------------------------------------
+// Cohort-derived cuts, mirrored from models/triage_policy.json (urgency-cohort
+// p75/p25 over 12,993 real parity-excluded rows; appeal config-space p75/p25 over
+// the 4,096 reachable flag configurations). inference_api.js documents this module's
+// constants as a required value-identical mirror — keep both in sync. The live site
+// uses inference_api.triage(), which reads the artifact at runtime; these values back
+// the USE_MOCK=true legacy path and the parity guard in tools/check_site.mjs.
 export const TRIAGE_THRESHOLDS = Object.freeze({
-  fundraiseUrgency: 0.6, // severe need overrides everything
-  visibilityAppeal: 65, // "strong listing" bar (reachable by any rich-listing profile)
-  visibilityUrgencyMax: 0.4, // "...and calm enough not to need donor money"
-  photoHelpAppeal: 55, // below this, fix the listing before asking for money
+  fundraiseUrgency: 0.659768, // urgency-cohort p75 (severe need overrides everything)
+  visibilityAppeal: 38.852937, // appeal config-space p75 ("strong listing" bar)
+  visibilityUrgencyMax: 0.327374, // urgency-cohort p25 ("...and calm enough not to need donor money")
+  photoHelpAppeal: 34.65871, // appeal config-space p25 (below this, fix the listing first)
 });
 
 export function triage(profile) {

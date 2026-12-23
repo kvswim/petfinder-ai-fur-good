@@ -4,21 +4,24 @@
 
 import { readProfileFromLocation, hashString } from "./data.js";
 import { loadBundle, scoreAppeal, recommendTiers } from "./app.js";
+import { loadLabelMaps, toModelProfile } from "./profile_mapper.js";
 import { recordPledge, totalForPet, getStreak } from "./donors.js";
 import { openCheckoutModal } from "./checkout.js";
 import { t, onLangChange } from "./i18n.js";
 
-const GOAL = 1500; // demo campaign goal in USD
+const GOAL = 1500; // demo campaign goal in RM (app-side scaffolding constant, not model output)
 const $ = (id) => document.getElementById(id);
 
 let bundle = null;
+let maps = null; // label_maps.json consumed verbatim by the app-layer mapper
 let profile = null;
+let mapNotes = []; // honest fallback disclosures from mapping this profile
 
 // ---- Progress math: deterministic; never Math.random at runtime ----
 
 function seededBaseline() {
   // Head start derived only from the profile id hash: stable across reloads.
-  return 120 + (hashString(String(profile.id)) % 480); // $120..$600
+  return 120 + (hashString(String(profile.id)) % 480); // RM120..RM600
 }
 
 function currentRaised() {
@@ -46,7 +49,31 @@ async function init() {
     return;
   }
   bundle = await loadBundle();
+  try {
+    maps = await loadLabelMaps();
+  } catch {
+    maps = null; // honest degradation below; never fake scores
+  }
   renderCampaign();
+}
+
+// Resolve the model-input profile for this campaign: roster v2 entries carry their
+// feature columns and are used directly (staged fidelity); anything else is mapped
+// from the friendly/display shape through label_maps.json. Returns null when the
+// bundle or maps are unavailable -> caller shows an honest error instead of scores.
+function resolveModelProfile() {
+  if (!bundle || bundle.fallback === true) return null;
+  const rosterPet = (bundle.roster && Array.isArray(bundle.roster.pets))
+    ? bundle.roster.pets.find((p) => p.pet_id === profile.id)
+    : null;
+  if (rosterPet) {
+    mapNotes = [];
+    return rosterPet; // feature columns already embedded — skip mapping
+  }
+  if (!maps) return null;
+  const { raw, notes } = toModelProfile(profile, maps);
+  mapNotes = notes;
+  return raw;
 }
 
 function renderEmptyState() {
@@ -61,20 +88,55 @@ function renderEmptyState() {
 }
 
 function renderCampaign() {
-  const appeal = scoreAppeal(bundle, profile);
-  const tiers = recommendTiers(bundle, profile);
-  const ranked = [...tiers].sort((a, b) => b.p_donate - a.p_donate); // ML-ranked buttons
-
   const root = $("campaign-root");
   root.hidden = false;
+
+  const modelProfile = resolveModelProfile();
+  if (!modelProfile) {
+    // Honest failure state: no bundle/label maps -> no invented scores.
+    root.textContent = "";
+    root.append(buildStoryCard());
+    const err = document.createElement("section");
+    err.className = "card";
+    err.innerHTML = '<p class="notice">' + escapeHtml(t("common.load_error")) + "</p>";
+    root.appendChild(err);
+    return;
+  }
+
+  const appeal = scoreAppeal(bundle, modelProfile);
+  const tiers = recommendTiers(bundle, modelProfile);
+  const ranked = [...tiers].sort((a, b) => b.p_donate - a.p_donate); // ML-ranked buttons
+
   root.textContent = "";
   root.append(
     buildStoryCard(),
+    buildMapNotesCard(),
     buildPhotoHealthCard(appeal),
     buildProgressCard(),
     buildShareRow(),
     buildTiersCard(ranked)
   );
+}
+
+// Honest fallback disclosures (unknown breed / out-of-distribution species / unmapped
+// colors), verbatim from label_maps.json declarations. Hidden when there are none.
+function buildMapNotesCard() {
+  const card = el("section", "card");
+  if (!mapNotes.length) {
+    card.hidden = true;
+    return card;
+  }
+  const h2 = document.createElement("h2");
+  h2.textContent = t("dash.map_notes_title");
+  card.appendChild(h2);
+  const ul = document.createElement("ul");
+  for (const n of mapNotes) {
+    const li = document.createElement("li");
+    li.textContent = n.text; // artifact-declared text, verbatim by design
+    ul.appendChild(li);
+  }
+  card.appendChild(ul);
+  return card;
 }
 
 // ---- Card builders (all DOM built via createElement/textContent; no user HTML injection) ----
@@ -84,8 +146,10 @@ function buildStoryCard() {
 
   const col1 = el("div", "");
   const img = document.createElement("img");
-  img.src = profile.photo || "img/luna.svg";
-  img.alt = "Photo of " + (profile.name || "the pet");
+  // Roster display blocks carry photo:"img/pet_placeholder.svg"; neutral placeholder
+  // when a published profile has no photo of its own.
+  img.src = profile.photo || "img/pet_placeholder.svg";
+  img.alt = t("camp.photo_alt", { name: profile.name || t("camp.unnamed") });
   img.width = 220;
   img.height = 220;
   img.style.cssText = "border-radius:12px;max-width:100%;height:auto";
@@ -132,7 +196,7 @@ function buildProgressCard() {
     '<div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="' + GOAL +
     '" aria-valuenow="' + raised + '" aria-label="' + escapeHtml(t("camp.aria_raised")) + '">' +
     '<div class="progress-fill" style="width:0%"></div></div>' +
-    "<p><strong id=\"raised-label\">$" + raised + "</strong> " + escapeHtml(t("camp.raised", { goal: GOAL })) +
+    "<p><strong id=\"raised-label\">RM" + raised + "</strong> " + escapeHtml(t("camp.raised", { goal: GOAL })) +
     '<span id="pledge-note">' + escapeHtml(pledgeNote()) + "</span></p>" +
     '<p class="muted" id="streak-line"></p>';
   requestAnimationFrame(() => {
@@ -170,7 +234,7 @@ function buildTiersCard(ranked) {
     const b = el("button", "btn tier-btn");
     b.type = "button";
     const strong = document.createElement("strong");
-    strong.textContent = "$" + tier.amount + " · " + tier.tier_label;
+    strong.textContent = "RM" + tier.amount + " · " + tier.tier_label;
     b.appendChild(strong);
     if (tier.recommended) {
       const badge = el("span", "badge");
@@ -205,7 +269,7 @@ function handlePaid(amount) {
   const raised = currentRaised();
 
   const label = $("raised-label");
-  if (label) label.textContent = "$" + raised;
+  if (label) label.textContent = "RM" + raised;
 
   const track = document.querySelector(".progress-track");
   if (track) {

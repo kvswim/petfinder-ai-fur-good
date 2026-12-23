@@ -23,14 +23,16 @@ const PAGES = ["index.html", "dashboard.html", "campaign.html"];
 const PURE_MODULES = [
   "js/i18n.js",
   "js/data.js",
-  "js/mock_inference.js",
-  "js/photo_lab.js",
+  "js/mock_inference.js", // reference implementation only; live path is inference_api
+  "js/photo_lab.js",      // quiz constants + legacy triage reference; thresholds mirror artifacts
   "js/provenance.js",
-  "js/app.js", // imports the active inference impls via config flag (v1 + v2)
+  "js/profile_mapper.js", // app-layer friendly->raw mapping (pure)
+  "js/app.js",            // facade: USE_MOCK flag selects mock vs real inference impls
   "js/donors.js",
   "js/bots.js",
   "js/checkout.js",
 ];
+const MODELS_DIR = path.join(DOCS, "models"); // build_site.mjs copies real artifacts here
 
 // ---- args ----
 const argv = process.argv.slice(2);
@@ -168,12 +170,20 @@ async function checkModuleImports() {
   }
 }
 
+// ---------- Luna fixture contract — REAL inference through the app facade ----------
+// Runs exactly the UI path: facade -> configureInference(docs/models) -> loadBundle ->
+// profile_mapper.friendlyToRaw (label_maps.json verbatim) -> v1 scorers. Mock-era
+// assertions are gone; observed values come from the shipped artifacts.
 async function checkLunaFixture() {
   const dataUrl = pathToFileURL(path.join(DOCS, "js", "data.js")).href;
-  const implUrl = pathToFileURL(path.join(DOCS, "js", "mock_inference.js")).href;
+  const appUrl = pathToFileURL(path.join(DOCS, "js", "app.js")).href;
+  const mapperUrl = pathToFileURL(path.join(DOCS, "js", "profile_mapper.js")).href;
   try {
     const { FIXTURE_PETS } = await import(dataUrl);
-    const impl = await import(implUrl);
+    const app = await import(appUrl);
+    if (app.USE_MOCK !== false) throw new Error("facade USE_MOCK must be false — Luna contract runs against real inference");
+    app.configureInference({ basePath: MODELS_DIR });
+    const impl = app; // frozen v1 API, served by the real inference_api since P4-integration
     const luna = FIXTURE_PETS.find((p) => p.id === "luna");
     if (!luna) throw new Error("luna fixture missing from data.js");
 
@@ -190,10 +200,21 @@ async function checkLunaFixture() {
 
     const bundle = await impl.loadBundle();
     if (!bundle || typeof bundle !== "object") throw new Error("loadBundle() did not resolve an object");
+    if (bundle.fallback === true) throw new Error("loadBundle() returned fallback — docs/models artifacts missing (run tools/build_site.mjs)");
+
+    // App-layer mapping: friendly fixture -> raw dataset columns via label_maps.json verbatim.
+    const mapper = await import(mapperUrl);
+    const maps = await mapper.loadLabelMaps(MODELS_DIR);
+    const { raw, notes } = mapper.friendlyToRaw(luna, maps);
+    record(
+      "mapper: luna friendly->raw emits dataset columns (Type/Age/Breed1/...)",
+      !!raw && typeof raw.Type === "number" && typeof raw.Age === "number",
+      `raw=${JSON.stringify(raw)}, notes=${notes.length}`
+    );
 
     // Determinism: same input twice -> same output.
-    const u1 = impl.scoreUrgency(bundle, luna);
-    const u2 = impl.scoreUrgency(bundle, luna);
+    const u1 = impl.scoreUrgency(bundle, raw);
+    const u2 = impl.scoreUrgency(bundle, raw);
     if (JSON.stringify(u1) !== JSON.stringify(u2)) throw new Error("scoreUrgency not deterministic");
 
     record(
@@ -202,14 +223,14 @@ async function checkLunaFixture() {
       `score=${u1.score}, reasons=${u1.reasons.length}`
     );
 
-    const a = impl.scoreAppeal(bundle, luna);
+    const a = impl.scoreAppeal(bundle, raw);
     record(
-      "scoreAppeal: score 0..100 with exactly 3 tips",
+      "scoreAppeal: score 0..100 with exactly 3 model-generated tips",
       Number.isFinite(a.score) && a.score >= 0 && a.score <= 100 && Array.isArray(a.tips) && a.tips.length === 3 && a.tips.every((t) => typeof t === "string" && t.length > 0),
       `score=${a.score}, tips=${a.tips.length}`
     );
 
-    const tiers = impl.recommendTiers(bundle, luna);
+    const tiers = impl.recommendTiers(bundle, raw);
     let tiersOk = Array.isArray(tiers) && tiers.length === 3;
     let detail = `tiers=${Array.isArray(tiers) ? tiers.length : "n/a"}`;
     if (tiersOk) {
@@ -228,8 +249,8 @@ async function checkLunaFixture() {
     record("recommendTiers: 3 tiers, finite ranges, p_donate in [0,1], one recommended", tiersOk, detail);
 
     // Determinism across repeated calls for appeal + tiers too.
-    const a2 = impl.scoreAppeal(bundle, luna);
-    const t2 = impl.recommendTiers(bundle, luna);
+    const a2 = impl.scoreAppeal(bundle, raw);
+    const t2 = impl.recommendTiers(bundle, raw);
     record(
       "inference deterministic (repeat calls identical)",
       JSON.stringify(a) === JSON.stringify(a2) && JSON.stringify(tiers) === JSON.stringify(t2)
@@ -279,44 +300,24 @@ async function checkContractV2() {
     const tipCounts = [allZero, allOne].map((ov) => lab.scoreAppealWithBand(luna, ov).tips.length);
     record("photoLab exactly 3 tips at all-0 and all-1 extremes", tipCounts[0] === 3 && tipCounts[1] === 3, `counts=${tipCounts.join(",")}`);
 
-    // --- triage: visibility-only for cute/strong/calm, fundraise for severe ---
-    const cute = {
-      id: "cute-test", name: "Button", species: "dog", age_years: 2, breed: "Corgi Mix",
-      colors: ["brown", "white", "black"], gender: "male", photo: "img/mochi.svg",
-      description: "Button is a bright 2-year-old Corgi mix who loves the beach, fetches every single time, and greets every volunteer at the fence with total joy. His story raises plenty of funds already.",
-    };
-    const severe = {
-      id: "severe-test", name: "Grizzles", species: "cat", age_years: 13, breed: "", colors: [],
-      gender: "unknown", photo: null, description: "short",
-    };
-    const tCute = lab.triage(cute);
-    const tSevere = lab.triage(severe);
-    record(
-      "triage: cute high-appeal low-urgency profile -> visibility-only with RM0 reason code",
-      tCute.intervention === "visibility-only" && tCute.reason_codes.some((c) => /RM0|do not spend donor money/i.test(c)),
-      `intervention=${tCute.intervention}`
-    );
-    record(
-      "triage: severe profile -> fundraise",
-      tSevere.intervention === "fundraise",
-      `intervention=${tSevere.intervention}, codes=${tSevere.reason_codes.length}`
-    );
+    // NOTE: behavioral triage-branch and patronMatch assertions moved to
+    // checkRealInference() — they now run against the shipped roster + triage policy
+    // via configureInference, not the photo_lab mock score ranges. What stays here is
+    // threshold-independent structural contract of the reference module.
 
-    // --- patronMatch: deterministic, sane weekly_amount, all pets ranked ---
-    const persona = { archetype: "Test Persona", weights: { social: 0.25, causal: 0.25, recurring: 0.25, oneoff: 0.25 } };
-    const m1 = lab.patronMatch(null, persona);
-    const m2 = lab.patronMatch(null, persona);
-    const sane = m1.every((r) => Number.isFinite(r.weekly_amount) && r.weekly_amount >= 1 && r.weekly_amount <= 50 && typeof r.fit_reason === "string" && r.fit_reason.length > 0);
+    // --- TRIAGE_THRESHOLDS mirror parity: photo_lab constants must equal inference_api's
+    //     (inference_api documents this module's values as a required value-identical mirror) ---
+    const apiMod = await import(pathToFileURL(path.join(DOCS, "js", "inference_api.js")).href);
     record(
-      "patronMatch deterministic with sane weekly_amount and fit reasons",
-      JSON.stringify(m1) === JSON.stringify(m2) && sane && m1.length === FIXTURE_PETS.length,
-      `n=${m1.length}, amounts=[${m1.map((r) => r.weekly_amount).join(",")}]`
+      "photo_lab TRIAGE_THRESHOLDS mirrors inference_api artifact-derived constants",
+      JSON.stringify(lab.TRIAGE_THRESHOLDS) === JSON.stringify(apiMod.TRIAGE_THRESHOLDS),
+      `lab=${JSON.stringify(lab.TRIAGE_THRESHOLDS)} api=${JSON.stringify(apiMod.TRIAGE_THRESHOLDS)}`
     );
 
     // Invalid personas must throw (contract guard), deterministically.
     let threw = false;
     try { lab.patronMatch(null, { archetype: "x", weights: { social: 2, causal: 0, recurring: 0, oneoff: 0 } }); } catch { threw = true; }
-    record("patronMatch rejects out-of-range persona weights", threw);
+    record("photo_lab patronMatch rejects out-of-range persona weights", threw);
 
     // --- provenance badge renders non-empty text (minimal DOM stub, no deps) ---
     const prov = await import(provUrl);
@@ -352,16 +353,165 @@ async function checkContractV2() {
     const recOk = lab.reconcile([...lab.PHOTO_FLAGS], true).ok === true;
     record("photo_lab reconcile() strict guard throws on mismatch, accepts canonical list", recThrew && recOk);
 
-    // --- manifest carries pedigree objects + blind spots (format-conformant) ---
-    const manifest = JSON.parse(await readFile(path.join(DOCS, "models", "mock_manifest.json"), "utf8"));
-    const keys = ["dataset", "rows", "cv_scheme", "primary_metric", "value", "trust_tier"];
-    const pedOk = ["urgency", "appeal"].every((k) => {
-      const ped = manifest.models?.[k]?.pedigree;
-      return ped && keys.every((key) => key in ped);
-    });
-    record("mock_manifest has pedigree objects for urgency+appeal and blind_spots list", pedOk && Array.isArray(manifest.blind_spots) && manifest.blind_spots.length >= 2);
+    // NOTE: the mock-era mock_manifest.json pedigree check is gone — the checker no
+    // longer depends on mock model files. The real flat-v2 manifest (format/model_name/
+    // file/sha256/pedigree + blind_spots) is validated in checkRealInference().
   } catch (e) {
     record("Contract v2 checks", false, e.message);
+  }
+}
+
+// ---------- Real-inference integration (roster v2, triage policy, mapper parity, M3) ----------
+async function checkRealInference() {
+  const appUrl = pathToFileURL(path.join(DOCS, "js", "app.js")).href;
+  const dataUrl = pathToFileURL(path.join(DOCS, "js", "data.js")).href;
+  const mapperUrl = pathToFileURL(path.join(DOCS, "js", "profile_mapper.js")).href;
+  try {
+    const app = await import(appUrl);
+    const { FIXTURE_PETS } = await import(dataUrl);
+    const mapper = await import(mapperUrl);
+    if (app.USE_MOCK !== false) throw new Error("facade USE_MOCK must be false for real-inference checks");
+    app.configureInference({ basePath: MODELS_DIR });
+    const bundle = await app.loadBundle();
+    if (!bundle || bundle.fallback === true) throw new Error("no real bundle loaded (run tools/build_site.mjs)");
+
+    const rosterPets = (bundle.roster && Array.isArray(bundle.roster.pets)) ? bundle.roster.pets : [];
+    record(
+      "roster v2 loaded: 16 pets including all fixture ids",
+      rosterPets.length === 16 && FIXTURE_PETS.every((f) => rosterPets.some((p) => p.pet_id === f.id)),
+      `n=${rosterPets.length}`
+    );
+
+    // --- mapper parity: friendlyToRaw(luna) reproduces the roster entry's coded columns ---
+    const maps = await mapper.loadLabelMaps(MODELS_DIR);
+    const luna = FIXTURE_PETS.find((p) => p.id === "luna");
+    const { raw } = mapper.friendlyToRaw(luna, maps);
+    const rosterLuna = rosterPets.find((p) => p.pet_id === "luna") || {};
+    const parityKeys = ["Type", "Age", "Breed1", "Gender", "Color1", "Color2", "Color3"];
+    const mismatch = parityKeys.filter((k) => raw[k] !== rosterLuna[k]);
+    record(
+      "mapper parity: friendlyToRaw(luna) === roster luna coded columns",
+      mismatch.length === 0,
+      mismatch.length ? `mismatched: ${mismatch.map((k) => `${k}: mapped=${raw[k]} roster=${rosterLuna[k]}`).join(", ")}` : parityKeys.join(",")
+    );
+
+    // --- triage branches over real roster pets (policy-driven cuts from the artifact) ---
+    const showcase = rosterPets.find((p) => p.pet_id === "demo-showcase-calm");
+    const neglected = rosterPets.find((p) => p.pet_id === "demo-neglected-lowlight");
+    const tShow = app.triage(showcase);
+    record(
+      "triage: demo-showcase-calm -> visibility-only citing config-space p75 + RM0",
+      tShow.intervention === "visibility-only" &&
+        tShow.reason_codes.some((c) => /RM0/.test(c)) &&
+        tShow.reason_codes.some((c) => /p75/.test(c)),
+      `intervention=${tShow.intervention}`
+    );
+    const tNeg = app.triage(neglected);
+    record(
+      "triage: demo-neglected-lowlight -> photo-help",
+      tNeg.intervention === "photo-help",
+      `intervention=${tNeg.intervention}, first code="${String(tNeg.reason_codes[0] || "").slice(0, 90)}"`
+    );
+
+    // Severe adverse raw vector -> fundraise (urgency at/above the policy p75 cut).
+    const severe = { Type: 2, Age: 168, Breed1: 266, Gender: 2, Health: 2, Vaccinated: 2, Dewormed: 3, Sterilized: 1, Fee: 200, Quantity: 1, PhotoAmt: 0, VideoAmt: 0 };
+    const uSev = app.scoreUrgency(bundle, severe);
+    const tSev = app.triage(severe);
+    record(
+      "triage: severe adverse vector -> fundraise (urgency >= policy cut)",
+      tSev.intervention === "fundraise" && Number.isFinite(uSev.score) && uSev.score > 0.65,
+      `urgency=${uSev.score.toFixed(4)}, intervention=${tSev.intervention}`
+    );
+
+    // --- appeal extremes span the shipped config-space analytic bounds; band width fixed ---
+    const w = bundle.rules.weights;
+    const bestCfg = {};
+    const worstCfg = {};
+    for (const [f, wt] of Object.entries(w)) { bestCfg[f] = wt > 0 ? 1 : 0; worstCfg[f] = wt > 0 ? 0 : 1; }
+    const sBest = app.scoreAppealWithBand(rosterLuna, bestCfg);
+    const sWorst = app.scoreAppealWithBand(rosterLuna, worstCfg);
+    const bounds = (bundle.triage_policy && bundle.triage_policy.derivation && bundle.triage_policy.derivation.appeal_cohorts && bundle.triage_policy.derivation.appeal_cohorts.config_space && bundle.triage_policy.derivation.appeal_cohorts.config_space.analytic_bounds) || {};
+    const halfw = (sBest.band[1] - sBest.band[0]) / 2;
+    record(
+      "appeal extremes hit analytic bounds (~29.33/~44.18) with constant band width",
+      Math.abs(sBest.score - bounds.max) < 0.01 && Math.abs(sWorst.score - bounds.min) < 0.01 &&
+        // band endpoints are round3-clamped, so allow the 0.001 rounding precision
+        Math.abs(halfw - bundle.rules.band_half_width) < 1e-3,
+      `best=${sBest.score} worst=${sWorst.score} halfw=${halfw.toFixed(6)} bounds=[${bounds.min},${bounds.max}]`
+    );
+
+    // Single-flag toggle must move the score (photo-lab interactivity is real, not cosmetic).
+    const toggledFlag = Object.keys(w).find((f) => w[f] > 0);
+    const sOff = app.scoreAppealWithBand(rosterLuna, { ...bestCfg, [toggledFlag]: 0 });
+    record(
+      "photo-lab: single flag toggle changes appeal score",
+      Math.abs(sOff.score - sBest.score) > 1e-9,
+      `${toggledFlag}: ${sBest.score} -> ${sOff.score}`
+    );
+
+    // --- campaign link round-trip for every roster display profile (base64url fragment) ---
+    const { encodeProfileBase64Url, decodeProfileBase64Url } = await import(dataUrl);
+    let rtBad = [];
+    for (const pet of rosterPets) {
+      const dec = decodeProfileBase64Url(encodeProfileBase64Url({ ...pet.display, id: pet.pet_id }));
+      if (dec.name !== pet.display.name || dec.id !== pet.pet_id) rtBad.push(pet.pet_id);
+    }
+    record("campaign link: all 16 roster display profiles round-trip through #p= fragment", rtBad.length === 0, rtBad.join(",") || "clean");
+
+    // --- patronMatch over the real m3 model + full roster (deterministic, sane asks) ---
+    const persona = { archetype: "Test Persona", weights: { social: 0.25, causal: 0.25, recurring: 0.25, oneoff: 0.25 } };
+    const m1 = app.patronMatch(bundle, persona);
+    const m2 = app.patronMatch(bundle, persona);
+    const sane = m1.every((r) => Number.isFinite(r.weekly_amount) && r.weekly_amount >= 1 && r.weekly_amount <= 50 && typeof r.fit_reason === "string" && r.fit_reason.length > 0);
+    record(
+      "patronMatch: deterministic over 16 roster pets, sane weekly_amount + fit reasons, fixture ids present",
+      JSON.stringify(m1) === JSON.stringify(m2) && sane && m1.length === 16 &&
+        FIXTURE_PETS.every((f) => m1.some((r) => r.pet_id === f.id)),
+      `n=${m1.length}, amounts=[${m1.map((r) => r.weekly_amount).join(",")}]`
+    );
+
+    let threw = false;
+    try { app.patronMatch(bundle, { archetype: "x", weights: { social: 2, causal: 0, recurring: 0, oneoff: 0 } }); } catch { threw = true; }
+    record("patronMatch rejects out-of-range persona weights (real API)", threw);
+
+    // --- real flat-v2 manifest: pedigree + sha256 per model entry, blind_spots for humility panel ---
+    let manifestOk = false;
+    let manifestDetail = "";
+    try {
+      const man = JSON.parse(await readFile(path.join(MODELS_DIR, "manifest.json"), "utf8"));
+      const modelKeys = ["m1_urgency", "m2_appeal_rules", "m3_donate_prob", "m3_donation_amount", "m3_patron_fit"];
+      manifestOk = modelKeys.every((k) => man[k] && man[k].format && man[k].file && man[k].sha256 && man[k].pedigree) &&
+        Array.isArray(man.blind_spots) && man.blind_spots.length >= 2;
+      manifestDetail = `entries ok, blind_spots=${(man.blind_spots || []).length}`;
+    } catch (e) { manifestDetail = e.message; }
+    record("docs/models/manifest.json: flat-v2 entries with pedigree + sha256, blind_spots >= 2", manifestOk, manifestDetail);
+
+    // --- provenance badge renders the REAL m1 pedigree under a minimal DOM stub ---
+    const prov = await import(pathToFileURL(path.join(DOCS, "js", "provenance.js")).href);
+    const savedDoc = globalThis.document;
+    try {
+      const makeEl = () => ({
+        children: [], className: "", title: "", tabIndex: 0, _text: "",
+        classList: { classes: new Set(), add(c) { this.classes.add(c); } },
+        appendChild(child) { this.children.push(child); return child; },
+        get textContent() { return this._text; },
+        set textContent(v) { this._text = v; this.children.length = 0; },
+      });
+      globalThis.document = { createElement: () => makeEl() };
+      const man = JSON.parse(await readFile(path.join(MODELS_DIR, "manifest.json"), "utf8"));
+      const host = makeEl();
+      const text = prov.renderProvenanceBadge(host, man.m1_urgency.pedigree);
+      record(
+        "provenance badge renders real m1 pedigree text (non-empty)",
+        typeof text === "string" && text.length > 0,
+        `text="${String(text).slice(0, 90)}"`
+      );
+    } finally {
+      if (savedDoc === undefined) delete globalThis.document;
+      else globalThis.document = savedDoc;
+    }
+  } catch (e) {
+    record("Real-inference integration checks", false, e.message);
   }
 }
 
@@ -594,6 +744,7 @@ try {
   await checkModuleImports();
   await checkLunaFixture();
   await checkContractV2();
+  await checkRealInference();
   const i18n = await import(pathToFileURL(path.join(DOCS, "js", "i18n.js")).href);
   await checkI18n(i18n);
 } catch (e) {
