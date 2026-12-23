@@ -6,7 +6,12 @@
       "state": "Selangor (41326)",
       "attribution_required": true,
       "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
-      "notes": "Selected by documented attribute rules: dog, infant (Age=3mo), breed 'Mixed Breed' (BreedID 307), PhotoAmt meta 30, bundle images 30 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 50131 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+      "notes": "Selected by documented attribute rules: dog, infant (Age=3mo), breed 'Mixed Breed' (BreedID 307), PhotoAmt meta 30, bundle images 30 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 50131 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection.",
+      "qc": {
+        "verdict": "fit",
+        "reason": "Playful mixed-breed puppy, open-mouth alert pose on clean tile; healthy groomed appearance; no health or distress cues.",
+        "qc_utc": "2026-12-23"
+      }
     },
     {
       "file": "pet_02.jpg",
@@ -14,7 +19,12 @@
       "state": "Selangor (41326)",
       "attribution_required": true,
       "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
-      "notes": "Selected by documented attribute rules: dog, infant (Age=1mo), breed 'Dalmatian' (BreedID 76), PhotoAmt meta 27, bundle images 27 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 80421 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+      "notes": "Selected by documented attribute rules: dog, infant (Age=1mo), breed 'Dalmatian' (BreedID 76), PhotoAmt meta 27, bundle images 27 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 80421 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection.",
+      "qc": {
+        "verdict": "fit",
+        "reason": "Alert speckled dog standing in a tidy shelter room; institutional background is mundane; coat, stance and eyes normal.",
+        "qc_utc": "2026-12-23"
+      }
     },
     {
       "file": "pet_03.jpg",
@@ -22,7 +32,12 @@
       "state": "Kuala Lumpur (41401)",
       "attribution_required": true,
       "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
-      "notes": "Selected by documented attribute rules: dog, adult (Age=24mo), breed 'Golden Retriever' (BreedID 109), PhotoAmt meta 24, bundle images 24 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 13924 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+      "notes": "Selected by documented attribute rules: dog, adult (Age=24mo), breed 'Golden Retriever' (BreedID 109), PhotoAmt meta 24, bundle images 24 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 13924 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection.",
+      "qc": {
+        "verdict": "fit",
+        "reason": "Healthy adult golden retriever mid-pose; slightly soft focus but subject fully legible; relaxed body language.",
+        "qc_utc": "2026-12-23"
+      }
     },
     {
       "file": "pet_04.jpg",
@@ -30,7 +45,12 @@
       "state": "Negeri Sembilan (41332)",
       "attribution_required": true,
       "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
-      "notes": "Selected by documented attribute rules: dog, adult (Age=18mo), breed 'Whippet' (BreedID 233), PhotoAmt meta 20, bundle images 20 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 14361 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+      "notes": "Selected by documented attribute rules: dog, adult (Age=18mo), breed 'Whippet' (BreedID 233), PhotoAmt meta 20, bundle images 20 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 14361 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection.",
+      "qc": {
+        "verdict": "fit",
+        "reason": "Calm black dog resting with an enrichment toy; bright eyes, healthy coat; cozy appropriate indoor scene.",
+        "qc_utc": "2026-12-23"
+      }
     },
     {
       "file": "pet_05.jpg",
@@ -38,7 +58,12 @@
       "state": "Negeri Sembilan (41332)",
       "attribution_required": true,
       "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
-      "notes": "Selected by documented attribute rules: dog, senior (Age=84mo), breed 'Basset Hound' (BreedID 19), PhotoAmt meta 21, bundle images 21 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 61712 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+      "notes": "Selected by documented attribute rules: dog, senior (Age=84mo), breed 'Basset Hound' (BreedID 19), PhotoAmt meta 21, bundle images 21 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 61712 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection.",
+      "qc": {
+        "verdict": "fit",
+        "reason": "Borderline-fit: senior basset relaxed on pink bedding; eye tone rechecked clear (fabric color cast); calm, groomed, no distress.",
+        "qc_utc": "2026-12-23"
+      }
     },
     {
       "file": "pet_06.jpg",
@@ -46,7 +71,12 @@
       "state": "Kuala Lumpur (41401)",
       "attribution_required": true,
       "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
-      "notes": "Selected by documented attribute rules: dog, senior (Age=84mo), breed 'Cavalier King Charles Spaniel' (BreedID 58), PhotoAmt meta 14, bundle images 14 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 19908 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+      "notes": "Selected by documented attribute rules: dog, senior (Age=84mo), breed 'Cavalier King Charles Spaniel' (BreedID 58), PhotoAmt meta 14, bundle images 14 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 19908 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection.",
+      "qc": {
+        "verdict": "fit",
+        "reason": "Borderline-fit: soft-focus cavalier close-up but eyes clear and expression friendly; healthy coat; legible subject.",
+        "qc_utc": "2026-12-23"
+      }
     },
     {
       "file": "pet_07.jpg",
@@ -54,7 +84,12 @@
       "state": "Selangor (41326)",
       "attribution_required": true,
       "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
-      "notes": "Selected by documented attribute rules: cat, infant (Age=2mo), breed 'Domestic Short Hair' (BreedID 266), PhotoAmt meta 30, bundle images 30 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 30662 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+      "notes": "Selected by documented attribute rules: cat, infant (Age=2mo), breed 'Domestic Short Hair' (BreedID 266), PhotoAmt meta 30, bundle images 30 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 30662 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection.",
+      "qc": {
+        "verdict": "fit",
+        "reason": "Borderline-fit: wide-eyed kitten gently supported by a hand; yellowish chest tone is natural cream-tabby marking under warm light.",
+        "qc_utc": "2026-12-23"
+      }
     },
     {
       "file": "pet_08.jpg",
@@ -62,7 +97,12 @@
       "state": "Selangor (41326)",
       "attribution_required": true,
       "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
-      "notes": "Selected by documented attribute rules: cat, infant (Age=5mo), breed 'Domestic Medium Hair' (BreedID 265), PhotoAmt meta 30, bundle images 30 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 12173 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+      "notes": "Selected by documented attribute rules: cat, infant (Age=5mo), breed 'Domestic Medium Hair' (BreedID 265), PhotoAmt meta 30, bundle images 30 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 12173 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection.",
+      "qc": {
+        "verdict": "fit",
+        "reason": "Relaxed orange-and-white cat lying comfortably; bright alert eyes; clean cozy indoor scene; no health concerns.",
+        "qc_utc": "2026-12-23"
+      }
     },
     {
       "file": "pet_09.jpg",
@@ -70,7 +110,12 @@
       "state": "Selangor (41326)",
       "attribution_required": true,
       "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
-      "notes": "Selected by documented attribute rules: cat, adult (Age=24mo), breed 'Burmese' (BreedID 252), PhotoAmt meta 27, bundle images 27 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 15026 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+      "notes": "Selected by documented attribute rules: cat, adult (Age=24mo), breed 'Burmese' (BreedID 252), PhotoAmt meta 27, bundle images 27 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 15026 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection.",
+      "qc": {
+        "verdict": "fit",
+        "reason": "Borderline-fit: alert dark-faced cat in festive collar inside a box; tiny benign slobber at muzzle; healthy groomed look.",
+        "qc_utc": "2026-12-23"
+      }
     },
     {
       "file": "pet_10.jpg",
@@ -78,7 +123,12 @@
       "state": "Selangor (41326)",
       "attribution_required": true,
       "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
-      "notes": "Selected by documented attribute rules: cat, adult (Age=31mo), breed 'Calico' (BreedID 254), PhotoAmt meta 23, bundle images 23 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 17496 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+      "notes": "Selected by documented attribute rules: cat, adult (Age=31mo), breed 'Calico' (BreedID 254), PhotoAmt meta 23, bundle images 23 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 17496 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection.",
+      "qc": {
+        "verdict": "fit",
+        "reason": "Borderline-fit: calm calico close-up, eyes clear; wire-cage backdrop is ordinary shelter context with no distress cues.",
+        "qc_utc": "2026-12-23"
+      }
     },
     {
       "file": "pet_11.jpg",
@@ -86,7 +136,12 @@
       "state": "Selangor (41326)",
       "attribution_required": true,
       "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
-      "notes": "Selected by documented attribute rules: cat, senior (Age=72mo), breed 'Domestic Long Hair' (BreedID 264), PhotoAmt meta 5, bundle images 5 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 16238 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+      "notes": "Selected by documented attribute rules: cat, senior (Age=72mo), breed 'Domestic Long Hair' (BreedID 264), PhotoAmt meta 5, bundle images 5 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 16238 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection.",
+      "qc": {
+        "verdict": "fit",
+        "reason": "Alert senior tabby with raised tail on a clean wooden surface; healthy groomed appearance; good legibility.",
+        "qc_utc": "2026-12-23"
+      }
     },
     {
       "file": "pet_12.jpg",
@@ -94,7 +149,12 @@
       "state": "Selangor (41326)",
       "attribution_required": true,
       "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
-      "notes": "Selected by documented attribute rules: cat, senior (Age=84mo), breed 'British Shorthair' (BreedID 251), PhotoAmt meta 5, bundle images 5 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 32713 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+      "notes": "Selected by documented attribute rules: cat, senior (Age=84mo), breed 'British Shorthair' (BreedID 251), PhotoAmt meta 5, bundle images 5 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 32713 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection.",
+      "qc": {
+        "verdict": "fit",
+        "reason": "Borderline-fit: playful tongue-out gray cat; heavy pink color cast and busy room, but subject clear and animal looks healthy.",
+        "qc_utc": "2026-12-23"
+      }
     }
   ],
   "curation_rules": [
