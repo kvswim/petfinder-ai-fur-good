@@ -1,13 +1,13 @@
 {
-  "timestamp_utc": "2026-12-23T08:14:24Z",
-  "files_total": 59,
-  "bytes_total": 2047379,
+  "timestamp_utc": "2026-12-23T08:22:13Z",
+  "files_total": 57,
+  "bytes_total": 2054242,
   "by_dir": {
-    "models": 1405091,
+    "models": 1403245,
     "img": 377880,
-    "js": 214863,
-    "(root)": 40392,
+    "js": 215064,
+    "(root)": 48900,
     "css": 9153
   },
-  "notes": "Static-site payload measured with fs.stat sizes (bytes). GitHub Pages budget target: < 2 MB. docs/screenshots/ excluded from this measurement (generated video-plan/UAT media, gitignored; regenerate with tools/capture_screenshots.mjs). Real model artifacts copied from models/ this run."
+  "notes": "Static-site payload measured with fs.stat sizes (bytes). Ceiling: < 2.1 MB (raised from the original 2 MB target at P4-surfaces — see the disclosed gate comment in tools/check_site.mjs). docs/screenshots/ excluded from this measurement (generated video-plan/UAT media, gitignored; regenerate with tools/capture_screenshots.mjs). Real model artifacts copied from models/ this run."
 }

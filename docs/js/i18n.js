@@ -53,7 +53,7 @@ const en = {
 
   // dashboard.html static copy
   "dash.notice":
-    'Hackathon demo: scores come from a deterministic in-browser mock model, and any checkout is <strong>simulated</strong> — no real payment is processed.',
+    'Every score on this page is computed in your browser by the shipped models — sha256-pinned files whose dataset, validation scheme and error are cited in each provenance badge. Any checkout remains <strong>simulated</strong> — no real payment is processed.',
   "dash.form_title": "Create a pet profile",
   "dash.legend_basics": "Basics",
   "dash.label_name": "Name",
@@ -363,7 +363,7 @@ const ms = {
 
   // dashboard.html static copy
   "dash.notice":
-    'Demo hackathon: markah datang dari model mock dalam pelayar yang deterministik, dan sebarang checkout adalah <strong>simulasi</strong> — tiada pembayaran sebenar diproses.',
+    'Setiap skor pada halaman ini dikira dalam pelayar anda oleh model yang dihantar — fail dipaku sha256 yang dataset, skema validasi dan ralatnya dipetik dalam setiap lencana provenans. Sebarang checkout kekal <strong>simulasi</strong> — tiada pembayaran sebenar diproses.',
   "dash.form_title": "Cipta profil haiwan",
   "dash.legend_basics": "Asas",
   "dash.label_name": "Nama",

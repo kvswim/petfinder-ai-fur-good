@@ -167,9 +167,9 @@ async function measureDocs() {
     bytes_total: bytesTotal,
     by_dir: Object.fromEntries(Object.entries(byDir).sort((a, b) => b[1] - a[1])),
     notes:
-      "Static-site payload measured with fs.stat sizes (bytes). GitHub Pages budget target: < 2 MB. " +
+      "Static-site payload measured with fs.stat sizes (bytes). Ceiling: < 2.1 MB (raised from the original 2 MB target at P4-surfaces — see the disclosed gate comment in tools/check_site.mjs). " +
       "docs/screenshots/ excluded from this measurement (generated video-plan/UAT media, gitignored; regenerate with tools/capture_screenshots.mjs). " +
-      (copyNote.startsWith("Copied") ? "Real model artifacts copied from models/ this run." : "docs/models/ still contains mock artifacts; real ones copy in at deploy once models/manifest.json + artifacts exist."),
+      (copyNote.startsWith("Copied") ? "Real model artifacts copied from models/ this run." : "No copy step ran; docs/models/ already holds the deployed artifact copies."),
   };
 
   await mkdir(OUT, { recursive: true });
