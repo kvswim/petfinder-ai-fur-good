@@ -16,8 +16,21 @@
 //                        docs/js/photo_lab.js TRIAGE_THRESHOLDS (web mock).
 //   scoreAppealWithBand(profile, flagOverrides?) -> {score 0..100, band:[lo,hi], tips[3], arm, basis}
 //   triage(profile)                          -> {intervention, reason_codes[]}
-//   patronMatch(...)                         -> STUB: throws "M3 pending" (real impl lands with M3).
+//   patronMatch(bundle, persona)             -> ranked [{pet_id, weekly_amount, fit_reason}]
+//                                               (throws "M3 pending" only if models absent — never fakes)
 //   configureInference({basePath})           — settable bundle base for tests/offline use.
+//
+// M3b EXPORTS (resurface/re-engagement panel; additive):
+//   scoreChurn(bundle, donorRow)             -> {risk: number 0..1, band_note: string}
+//   rankResurface(bundle, donors[])          -> [{donor_id, churn_risk, suggested_ask_rm, reason}]
+//     Ordering contract (exact): churn risk ASC, then recency DESC — interpreted as
+//     last_active_days_ago DESC (most-lapsed first within equal risk) — tie-break donor_id ASC.
+//     suggested_ask_rm is a DOCUMENTED HEURISTIC (nearest shipped tier to the donor's
+//     historical average pledge; floor 25 with no history), NOT a model output — every reason
+//     string labels it as such, same convention as patronMatch's weekly_amount.
+//     Inputs consume models/demo_donor_sample.json-shaped rows (raw churn feature columns +
+//     last_active_days_ago); encoding goes through the shipped m3_churn_risk model's own
+//     feature_names + impute_values, identical to Python encode_frame.
 //
 // MODEL INPUT CONTRACT: scoreUrgency/scoreAppeal consume RAW tabular profile
 // fields keyed exactly like the training CSV columns / model feature_names
@@ -499,6 +512,109 @@ export function triage(profile) {
       "standard ask is appropriate",
     ],
   };
+}
+
+// ---------------- M3b: churn risk + resurface ranking (additive exports) ----------------
+
+const CHURN_MODEL_NAME = "m3_churn_risk";
+const ASK_LADDER = Object.freeze([25, 50, 100]);   // shipped tier ladder (recommendTiers amounts)
+
+function resolveChurnModel(b) {
+  const m = b.models ? b.models[CHURN_MODEL_NAME] : null;
+  if (!m) {
+    throw new Error(`inference_api: ${CHURN_MODEL_NAME} not in bundle — refusing to fake churn risk`);
+  }
+  return m;
+}
+
+/**
+ * scoreChurn(bundle, donorRow) -> {risk: number 0..1, band_note: string}
+ * Risk = the shipped m3_churn_risk model's sigmoid probability for its exact feature columns
+ * (H1-snapshot semantics — see train_donor.churn_frame). Numbers cited in band_note come from
+ * the model's own shipped validation block (script-generated, never hand-typed).
+ */
+export function scoreChurn(bundle, donorRow) {
+  const b = requireBundle(bundle);
+  const model = resolveChurnModel(b);
+  if (!donorRow || typeof donorRow !== "object" || Array.isArray(donorRow)) {
+    throw new Error("scoreChurn: donorRow object required");
+  }
+  const feats = buildFeatureArray(donorRow, model);
+  const raw = predictRaw(model, feats);
+  const risk = applyLink(raw, model.objective_link);
+  if (!Number.isFinite(risk)) throw new Error("scoreChurn: non-finite risk — corrupt model/row");
+
+  const val = model.validation || {};
+  let honesty;
+  if (Number.isFinite(val.auc_a_to_b) && Number.isFinite(val.oof_auc)) {
+    honesty = (`Weak-signal honesty line: shifted-holdout AUC ${val.auc_a_to_b.toFixed(4)} ` +
+      `(train regime A -> test regime B, trust tier ${val.trust_tier_primary || "shifted-holdout"}); ` +
+      `within-regime-A OOF AUC ${val.oof_auc.toFixed(4)} (${val.trust_tier_secondary || "random-holdout"}).`);
+  } else {
+    honesty = "Weak-signal honesty line: shipped validation stats unavailable for this artifact.";
+  }
+  const band_note = honesty +
+    " Protocol (H1-snapshot): features are a FIRST-HALF (<= day 182) snapshot predicting year-end inactivity >= 60 days; " +
+    "this drives gentle UI nudges only, not precise individual predictions. Donor data here is synthetic.";
+  return { risk: Math.round(risk * 1e6) / 1e6, band_note };
+}
+
+/**
+ * Documented NON-MODEL heuristic for the suggested resurface ask (same labeling convention
+ * as patronMatch's weekly_amount): nearest shipped tier (25/50/100) to the donor's historical
+ * average pledge — monetary_avg_rm when present, else total_prior_rm / prior_pledges_count;
+ * floor 25 with no usable history. Equal distance keeps the LOWER tier (strict < scan order).
+ */
+function suggestedAsk(donorRow) {
+  let hist = Number(donorRow.monetary_avg_rm);
+  if (!Number.isFinite(hist)) {
+    const tot = Number(donorRow.total_prior_rm);
+    const cnt = Number(donorRow.prior_pledges_count);
+    if (Number.isFinite(tot) && Number.isFinite(cnt) && cnt > 0) hist = tot / cnt;
+  }
+  if (!Number.isFinite(hist)) return { amount: ASK_LADDER[0], basis: "no usable pledge history -> floor tier" };
+  let best = ASK_LADDER[0];
+  for (const t of ASK_LADDER) {
+    if (Math.abs(t - hist) < Math.abs(best - hist)) best = t;   // ties keep the earlier (lower) tier
+  }
+  return { amount: best, basis: `nearest shipped tier to historical avg RM${hist.toFixed(2)}` };
+}
+
+/**
+ * rankResurface(bundle, donors[]) -> [{donor_id, churn_risk, suggested_ask_rm, reason}]
+ * Ordering (exact contract): churn risk ASC, then recency DESC — interpreted as
+ * last_active_days_ago DESC (most-lapsed first within equal risk) — tie-break donor_id ASC.
+ * Missing rows/ids throw (never fabricate identity); missing feature columns fall through to
+ * the model's frozen median imputation, identically in Python and JS.
+ */
+export function rankResurface(bundle, donors) {
+  const b = requireBundle(bundle);
+  resolveChurnModel(b);
+  if (!Array.isArray(donors) || donors.length === 0) {
+    throw new Error("rankResurface: non-empty donors[] array required");
+  }
+  const scored = donors.map((d, i) => {
+    if (!d || typeof d !== "object") throw new Error(`rankResurface: donors[${i}] must be an object`);
+    if (d.donor_id === undefined || d.donor_id === null) {
+      throw new Error(`rankResurface: donors[${i}] missing donor_id`);
+    }
+    const donor_id = String(d.donor_id);
+    const { risk, band_note } = scoreChurn(b, d);
+    const ask = suggestedAsk(d);
+    const days = Number.isFinite(Number(d.last_active_days_ago)) ? Number(d.last_active_days_ago) : null;
+    const reason =
+      `churn risk ${risk.toFixed(3)} (${CHURN_MODEL_NAME}, weak-signal H1-snapshot protocol) ` +
+      `; last active ${days === null ? "unknown" : days} days ago; suggested ask RM${ask.amount} = ${ask.basis}. ` +
+      `Suggested ask is a documented HEURISTIC, not a model output.`;
+    return { donor_id, churn_risk: risk, suggested_ask_rm: ask.amount, reason, _days: days };
+  });
+  const daysOr = (d) => (d._days === null ? -1e9 : d._days);   // unknown recency sorts LAST in desc order
+  scored.sort((a, c) =>
+    (a.churn_risk - c.churn_risk) ||                                   // risk ASC (contract)
+    (daysOr(c) - daysOr(a)) ||                                        // recency DESC (days-ago DESC)
+    a.donor_id.localeCompare(c.donor_id));                            // tie-break id ASC
+  return scored.map(({ donor_id, churn_risk, suggested_ask_rm, reason }) =>
+    ({ donor_id, churn_risk, suggested_ask_rm, reason }));
 }
 
 // ---------------- M3: patron match (real once m3_patron_fit ships) ----------------

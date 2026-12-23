@@ -25,6 +25,13 @@ from pathlib import Path
 # before any --build; this tool hard-asserts total <= 180 regardless.
 # Scenes with multiple screenshots split their seconds evenly across frame holds
 # (deterministic; no motion — still frames only).
+#
+# v2.1 RECUT (synced with video/script.md S6): the old "RM2/week" beat referenced a tier
+# that does not exist in the shipped ladder (RM25/RM50/RM100 are one-time campaign asks;
+# recurring weekly amounts come from patronMatch's documented heuristic). S6 narration now
+# uses the patron-pledge framing with the heuristic label visible in-frame. Scene seconds,
+# ids, and screenshot filenames are UNCHANGED (total still exactly 180 s); every scene slot
+# maps to a producible capture state per script.md's "Scene <-> UI-state mapping".
 # ---------------------------------------------------------------------------
 
 SCENES = [
@@ -45,7 +52,7 @@ SCENES = [
      "narration": "A short quiz maps your giving style to one pet. Your match: Luna, with a reason."},
     {"id": "S6", "seconds": 15,
      "screenshots": ["s06_checkout_simulated_luna.png", "s06b_streak_week1_donorhome.png"],
-     "narration": "Two ringgit a week starts a streak. The checkout is simulated and clearly labeled."},
+     "narration": "The suggested weekly ask is a labeled heuristic. Checkout stays simulated and clearly marked."},
     {"id": "S7", "seconds": 20,
      "screenshots": ["s07_resurface_panel_week2.png"],
      "narration": "A week later the panel brings Luna back, with a modeled reason to return."},

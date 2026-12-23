@@ -146,6 +146,36 @@ def calibration_report(oof_p: np.ndarray, y: np.ndarray, bins: int = 10) -> dict
             "table": table, "trust_tier": "random-holdout"}
 
 
+def churn_frame(df_exposure: pd.DataFrame, df_labels: pd.DataFrame) -> pd.DataFrame:
+    """Donor-level churn frame: H1-snapshot FEATURES + year-end LABEL.
+
+    HONEST PROTOCOL (avoids a tautology): the churn LABEL is the year-end state
+    (inactive >= 60d by day 365), but FEATURES are a first-half snapshot only:
+    activity up to day 182 plus static donor attributes. The model therefore
+    predicts future inactivity instead of reading the label's own definition.
+    Donors with zero exposures in H1 are excluded (no signal; documented).
+
+    Module-level so src/ml/build_demo_donors.py can build demo rows through the
+    EXACT same aggregation (single source of truth).
+    """
+    h1 = df_exposure[df_exposure["day_of_year"] <= 182]
+    snap = h1.assign(_one=1).groupby("donor_id", as_index=False).agg(
+        w_social=("w_social", "first"),
+        w_causal=("w_causal", "first"),
+        w_recurring=("w_recurring", "first"),
+        w_oneoff=("w_oneoff", "first"),
+        last_activity_day=("day_of_year", "max"),   # H1 snapshot recency
+        monetary_avg_rm=("monetary_avg_rm", "first"),
+        tenure_months=("tenure_months", "first"),
+        mobile_prob_donor=("mobile_prob_donor", "first"),
+        is_burst_donor=("is_burst_donor", "first"),
+        n_exposures=("_one", "sum"),
+        n_donations=("donated", "sum"),
+    )
+    labels = df_labels.groupby("donor_id", as_index=False).agg(churn_60d=("churn_60d", "max"))
+    return snap.merge(labels, on="donor_id", how="inner")
+
+
 def main() -> int:
     out_dir = REPO / "out"
     df_a = pd.read_csv(out_dir / "donor_logs_regimeA.csv")
@@ -175,28 +205,9 @@ def main() -> int:
     yb_bin = B["donated"].to_numpy()
 
     # ---------------- donor-level churn model ----------------
-    # HONEST PROTOCOL (avoids a tautology): the churn LABEL is the year-end state
-    # (inactive >= 60d by day 365), but FEATURES are a first-half snapshot only:
-    # activity up to day 182 plus static donor attributes. The model therefore
-    # predicts future inactivity instead of reading the label's own definition.
-    # Donors with zero exposures in H1 are excluded (no signal; documented).
-    def churn_frame(df_exposure: pd.DataFrame, df_labels: pd.DataFrame) -> pd.DataFrame:
-        h1 = df_exposure[df_exposure["day_of_year"] <= 182]
-        snap = h1.assign(_one=1).groupby("donor_id", as_index=False).agg(
-            w_social=("w_social", "first"),
-            w_causal=("w_causal", "first"),
-            w_recurring=("w_recurring", "first"),
-            w_oneoff=("w_oneoff", "first"),
-            last_activity_day=("day_of_year", "max"),   # H1 snapshot recency
-            monetary_avg_rm=("monetary_avg_rm", "first"),
-            tenure_months=("tenure_months", "first"),
-            mobile_prob_donor=("mobile_prob_donor", "first"),
-            is_burst_donor=("is_burst_donor", "first"),
-            n_exposures=("_one", "sum"),
-            n_donations=("donated", "sum"),
-        )
-        labels = df_labels.groupby("donor_id", as_index=False).agg(churn_60d=("churn_60d", "max"))
-        return snap.merge(labels, on="donor_id", how="inner")
+    # (churn_frame lives at module level — shared with build_demo_donors.py so the
+    #  demo sample and the training frame aggregate identically. HONEST PROTOCOL note
+    #  travels with that function's docstring.)
 
     # Regime A rows exclude the exposure-parity carve-out for FITTING; the label
     # frame may reference all of regime A (labels were computed at generation).

@@ -20,6 +20,12 @@ is reported as WARN with line number + old-vs-new so the P6 editor fixes prose
 deliberately. NO SILENT REWRITES of claims ever happen; only token injection
 touches output text.
 
+Optional --assumptions-json PATH (the scout's docs/assumptions.json): fills matching
+{ASSUMPTION:*} tokens whose value is non-null and stamps the output with the capture
+sentence; null-valued (or absent) tokens stay visible with any notes preserved in stdout.
+Without the flag, behavior is byte-identical to previous versions. Accepted schemas:
+flat {key: value}, nested {"assumptions": {...}}, or per-key {"value", "source"/"notes"} objects.
+
 Modes:
   default (dry): print full token table + measured payload table + drift warnings. Writes NOTHING.
   --write:       also emit docs/writeup_final.md (token-injected draft).
@@ -28,6 +34,7 @@ Modes:
                  and drift WARNs are NOT hard failures by design.
 
 Usage: python tools/make_writeup.py [--write] [--draft PATH] [--out PATH] [--values PATH]
+                                    [--assumptions-json PATH]
 """
 from __future__ import annotations
 
@@ -43,8 +50,38 @@ REPO = Path(__file__).resolve().parent.parent
 TOKEN_RE = re.compile(r"\{(MEASURED|ASSUMPTION):([A-Za-z0-9_]+)\}")
 
 
+ASSUMPTION_STAMP = ("assumption values captured 2026-12-23 from vendor pages; "
+                    "see docs/assumptions.json for sources")
+
+
 def parse_int(s: str) -> int:
     return int(s.replace(",", ""))
+
+
+def load_assumptions(path):
+    """Lenient loader for the scout's assumptions file.
+
+    Returns (map key->(value, note), path_str). value None means 'stays visible';
+    note is any source/notes/note string preserved in stdout even for nulls.
+    """
+    p = Path(path)
+    if not p.exists():
+        return None, str(p)
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as e:
+        print(f"[ERROR] assumptions file {p} unreadable: {e}")
+        return None, str(p)
+    src = data.get("assumptions") if isinstance(data, dict) and isinstance(data.get("assumptions"), dict) else data
+    out = {}
+    if isinstance(src, dict):
+        for k, v in src.items():
+            if isinstance(v, dict):
+                note = str(v.get("source") or v.get("notes") or v.get("note") or "")
+                out[k] = (v.get("value"), note)
+            else:
+                out[k] = (v, "")
+    return out, str(p)
 
 
 # ---------------- payload recomputation (measured, from manifest + disk bytes) ----------------
@@ -276,25 +313,41 @@ def main() -> int:
     ap.add_argument("--draft", default=str(REPO / "docs" / "writeup_draft.md"))
     ap.add_argument("--out", default=str(REPO / "docs" / "writeup_final.md"))
     ap.add_argument("--values", default=None, help="values JSON (default out/writeup_values.json, fallback artifacts/writeup_values.json)")
+    ap.add_argument("--assumptions-json", default=None,
+                    help="optional scout file (docs/assumptions.json): fills non-null {ASSUMPTION:*} tokens + stamps capture sentence")
     args = ap.parse_args()
 
     text = Path(args.draft).read_text(encoding="utf-8")
     lines = text.splitlines()
+    assumptions, assumptions_path = (load_assumptions(args.assumptions_json)
+                                     if args.assumptions_json else (None, None))
 
     values, used_path = load_values(Path(args.values) if args.values else REPO / "out" / "writeup_values.json")
 
     # ---- token table ----
     print("=" * 78)
     state = "LOADED" if values is not None else "ABSENT — MEASURED tokens stay pending and visible"
-    print(f"TOKEN TABLE (values file {used_path}: {state})")
+    header = f"TOKEN TABLE (values file {used_path}: {state}"
+    if assumptions is not None:
+        header += f" | assumptions: LOADED ({assumptions_path})"
+    print(header + ")")
     print("=" * 78)
     ready, pending, visible = [], [], []
+    assumption_status = []   # (status, ln, key, (value, note))
     for ln, line in enumerate(lines, start=1):
         for m in TOKEN_RE.finditer(line):
             cls, key = m.group(1), m.group(2)
             if cls == "MEASURED":
                 val = values.get(key) if values else None
                 (ready if val is not None else pending).append((ln, key, val))
+            elif assumptions is not None:
+                got = assumptions.get(key)
+                if got is not None and got[0] is not None and got[0] != "":
+                    assumption_status.append(("READY", ln, key, assumptions[key]))
+                else:
+                    note = (got or (None, ""))[1]
+                    status = "PENDING-NULL" if got is not None else "PENDING-UNSPECIFIED"
+                    assumption_status.append((status, ln, key, (None, note)))
             else:
                 visible.append((ln, "{" + cls + ":" + key + "}"))
         for tok in ("DEMO_URL", "VIDEO_URL"):
@@ -304,8 +357,18 @@ def main() -> int:
         print(f"  L{ln:<4} {{MEASURED:{key}}} -> READY ({val})")
     for ln, key, _ in pending:
         print(f"  L{ln:<4} {{MEASURED:{key}}} -> PENDING (no value in values file)")
+    if assumptions is not None:
+        for status, ln, key, (aval, anote) in assumption_status:
+            note_part = f" | note preserved: {anote}" if anote else ""
+            shown = "" if status != "READY" else f" ({aval})"
+            print(f"  L{ln:<4} {{ASSUMPTION:{key}}} -> {status}{shown}{note_part}")
     for ln, toktxt in visible:
         print(f"  L{ln:<4} {toktxt} -> VISIBLE BY DESIGN")
+    if assumptions is not None:
+        doc_keys = set(m.group(2) for m in TOKEN_RE.finditer(text) if m.group(1) == "ASSUMPTION")
+        extras = sorted(set(assumptions) - doc_keys)
+        if extras:
+            print(f"  [info] assumptions keys not referenced in the draft (ignored): {extras}")
 
     # ---- measured payload table ----
     rows, raw_total, gz_total = recompute_payload(REPO / "models")
@@ -340,22 +403,32 @@ def main() -> int:
     if undeclared:
         print(f"  [FAIL manifest] undeclared files on disk: {undeclared}")
 
-    # ---- injection (tokens only; ASSUMPTION/URL tokens stay visible; never invented) ----
-    final, injected = text, 0
-    if values is not None:
+    # ---- injection (MEASURED from values file; ASSUMPTION from --assumptions-json when non-null;
+    #      everything else stays visible — never invented) ----
+    final, injected, filled_assumptions = text, 0, 0
+    if values is not None or assumptions is not None:
         def _sub(m):
-            nonlocal injected
+            nonlocal injected, filled_assumptions
             cls, key = m.group(1), m.group(2)
-            if cls != "MEASURED":
-                return m.group(0)
-            val = values.get(key)
-            if val is None and isinstance(values.get("values"), dict):
-                val = values["values"].get(key)
-            if val is None:
-                return m.group(0)          # pending -> stays visible
-            injected += 1
-            return str(val) if not isinstance(val, float) else f"{val:g}"
+            if cls == "MEASURED":
+                val = values.get(key) if values else None
+                if val is None and isinstance(values.get("values"), dict) and values:
+                    val = values["values"].get(key)
+                if val is None:
+                    return m.group(0)          # pending -> stays visible
+                injected += 1
+                return str(val) if not isinstance(val, float) else f"{val:g}"
+            if cls == "ASSUMPTION" and assumptions is not None:
+                got = assumptions.get(key)
+                val = got[0] if isinstance(got, tuple) else None
+                if val is None or val == "":
+                    return m.group(0)          # null -> stays visible, note preserved in stdout
+                filled_assumptions += 1
+                return str(val) if not isinstance(val, float) else f"{val:g}"
+            return m.group(0)
         final = TOKEN_RE.sub(_sub, final)
+    if filled_assumptions:
+        final += ("\n\n> " + ASSUMPTION_STAMP + "\n")
 
     # ---- hard failures: explicit manifest sha256 / missing-file verification ----
     hard = []
@@ -377,7 +450,18 @@ def main() -> int:
     url_tokens = len(re.findall(r"\{(?:DEMO_URL|VIDEO_URL)\}", final))
     print()
     print(f"word count after injection: {word_count} (limit 1500) -> {'OK' if wc_ok else 'FAIL'}")
-    print(f"tokens injected: {injected}; pending MEASURED: {len(pending)}; visible-by-design tokens remaining: {len(visible)} class tokens + {url_tokens} URL tokens")
+    if assumptions is None:
+        # byte-identical to pre-flag versions when --assumptions-json is absent
+        print(f"tokens injected: {injected}; pending MEASURED: {len(pending)}; "
+              f"visible-by-design tokens remaining: {len(visible)} class tokens + {url_tokens} URL tokens")
+    else:
+        print(f"tokens injected: {injected} MEASURED + {filled_assumptions} ASSUMPTION; "
+              f"pending MEASURED: {len(pending)}; visible-by-design tokens remaining: {len(visible)} class tokens + {url_tokens} URL tokens")
+    if filled_assumptions:
+        print(f"stamp applied (>=1 assumption filled): \"{ASSUMPTION_STAMP}\""
+              + (f" [test run — values actually loaded from {assumptions_path}]" if assumptions_path != "docs/assumptions.json" else ""))
+    elif assumptions is not None:
+        print("stamp NOT applied (zero assumptions filled)")
 
     if args.write:
         out_path = Path(args.out)

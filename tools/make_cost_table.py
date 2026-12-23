@@ -19,20 +19,53 @@ Rows/inputs:
   * honesty footer: M3/M4 figures are compute-only (not proven lift); simulated-payment
     caveat; free-tier volatility caveat.
 
+Optional --assumptions-json PATH (the scout's docs/assumptions.json): fills matching
+{ASSUMPTION:*} tokens whose value is non-null and stamps the table area with the capture
+sentence; null-valued (or absent) tokens stay visible with notes preserved in stdout.
+Without the flag, behavior is byte-identical to previous versions. Accepted schemas:
+flat {key: value}, nested {"assumptions": {...}}, or per-key {"value", "source"/"notes"}.
+
 Modes: default dry prints the table + pending-token list and writes NOTHING;
 --write emits out/cost_table.md. Exit 0 on valid generation either way.
 
-Usage: python tools/make_cost_table.py [--write]
+Usage: python tools/make_cost_table.py [--write] [--assumptions-json PATH]
 """
 from __future__ import annotations
 
 import argparse
 import gzip
 import json
-from datetime import datetime, timezone
+import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+
+ASSUMPTION_TOKEN_RE = re.compile(r"\{ASSUMPTION:([A-Za-z0-9_]+)\}")
+ASSUMPTION_STAMP = ("assumption values captured 2026-12-23 from vendor pages; "
+                    "see docs/assumptions.json for sources")
+
+
+def load_assumptions(path):
+    """Lenient loader (mirrors tools/make_writeup.py): flat dict, {"assumptions": {...}},
+    or per-key {"value", "source"/"notes"/"note"} objects. value None -> stays visible."""
+    p = Path(path)
+    if not p.exists():
+        return None, str(p)
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as e:
+        print(f"[ERROR] assumptions file {p} unreadable: {e}")
+        return None, str(p)
+    src = data.get("assumptions") if isinstance(data, dict) and isinstance(data.get("assumptions"), dict) else data
+    out = {}
+    if isinstance(src, dict):
+        for k, v in src.items():
+            if isinstance(v, dict):
+                note = str(v.get("source") or v.get("notes") or v.get("note") or "")
+                out[k] = (v.get("value"), note)
+            else:
+                out[k] = (v, "")
+    return out, str(p)
 
 FIRST_VISIT_DIRS = ["docs/models", "docs/js", "docs/css"]   # brief-defined scope
 NOTED_EXCLUDED_DIR = "docs/img/photos"                        # informational only
@@ -76,8 +109,9 @@ def fmt(v):
     return f"{v:g}" if isinstance(v, float) else str(v)
 
 
-def build_table():
-    """Returns (markdown_text, pending_tokens, measured_lines)."""
+def build_table(assumptions=None):
+    """Returns (markdown_text, pending_measured, filled_assumptions, pending_assumptions,
+    total_raw, total_gz, p50_cell, p90_cell, values_path)."""
     values, values_path = load_values()
 
     # ---- measured first-visit bytes: docs/models + docs/js + docs/css (raw + gzip -9) ----
@@ -158,16 +192,37 @@ API list prices were captured on {{ASSUMPTION:price_capture_date}}; free tiers a
 - **Free-tier volatility:** GitHub Pages / CDN free tiers and their terms change over time;
   every $0 figure here assumes the free tier remains as documented at {{ASSUMPTION:price_capture_date}}.
 """
-    return md, pending, measured_lines, total_raw, total_gz, p50_cell, p90_cell, values_path
+    # ---- optional assumption fill + stamp (additive; no-op without --assumptions-json) ----
+    filled, pending_assumptions = [], []
+    if assumptions is not None:
+        def _asub(m):
+            key = m.group(1)
+            got = assumptions.get(key)
+            val = got[0] if isinstance(got, tuple) else None
+            note = (got or (None, ""))[1] if isinstance(got, tuple) else ""
+            if val is None or val == "":
+                pending_assumptions.append((key, "null in assumptions file" + (f"; note: {note}" if note else "")
+                                            if got is not None else "not present in assumptions file"))
+                return m.group(0)                      # stays visible; note preserved
+            filled.append((key, val))
+            return str(val) if not isinstance(val, float) else f"{val:g}"
+        md = ASSUMPTION_TOKEN_RE.sub(_asub, md)
+        if filled:
+            md = md.replace("## Break-even", "> " + ASSUMPTION_STAMP + "\n\n## Break-even", 1)
+    return md, pending, filled, pending_assumptions, total_raw, total_gz, p50_cell, p90_cell, values_path
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--write", action="store_true",
                     help="write out/cost_table.md (default dry: print table + pending tokens)")
+    ap.add_argument("--assumptions-json", default=None,
+                    help="optional scout file (docs/assumptions.json): fills non-null {ASSUMPTION:*} tokens + stamps the capture sentence")
     args = ap.parse_args()
 
-    md, pending, _, total_raw, total_gz, p50, p90, values_path = build_table()
+    assumptions, assumptions_path = (load_assumptions(args.assumptions_json)
+                                     if args.assumptions_json else (None, None))
+    md, pending, filled, pending_assumptions, total_raw, total_gz, p50, p90, values_path = build_table(assumptions)
 
     print("=" * 74)
     print("COST TABLE (dry)" if not args.write else "COST TABLE (--write)")
@@ -184,6 +239,16 @@ def main() -> int:
             print("  ", t)
     else:
         print("pending tokens: none — all MEASURED values resolved from the values file")
+
+    if assumptions is not None:
+        print(f"assumptions file: {assumptions_path} | filled: {len(filled)} | left visible: {len(pending_assumptions)}")
+        for key, val in filled:
+            print(f"   FILLED {{ASSUMPTION:{key}}} -> {val}")
+        for key, why in pending_assumptions:
+            print(f"   VISIBLE {{ASSUMPTION:{key}}} ({why}) — token preserved in output")
+        if filled:
+            print(f'stamp applied under the comparison table: "{ASSUMPTION_STAMP}"'
+                  + (f" [test run — values loaded from {assumptions_path}]" if assumptions_path != "docs/assumptions.json" else ""))
 
     if args.write:
         out = REPO / "out" / "cost_table.md"

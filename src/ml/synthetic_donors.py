@@ -440,8 +440,12 @@ def build_roster_v2(pool: pd.DataFrame) -> dict:
                           need_u_below, appeal_floor, provenance):
             entry = {"pet_id": pet_id,
                      "display": _display_from_features(feats, display_name, desc, maps),
-                     **feats}
-            entry.update(flags)  # staged photo-flag fields under the 12 canonical names
+                    **feats}
+            entry.update(flags)  # staged photo-flag fields under the 12 canonical names (model path)
+            # App-facing mirror of the EXACT staged configuration (additive; same source dict,
+            # so the two locations can never drift at build time). docs/js reads flags from the
+            # TOP-LEVEL fields via scoreAppealWithBand/triage; display.flags is a UI convenience.
+            entry["display"]["flags"] = dict(flags)
             ok = (u_val < need_u_below) and (a_val >= appeal_floor if appeal_floor is not None else True)
             entry["staging_check"] = {"urgency": round(float(u_val), 4), "appeal": round(a_val, 3),
                                       "guarantee_met": bool(ok), **provenance}
@@ -524,7 +528,9 @@ def build_roster_v2(pool: pd.DataFrame) -> dict:
                  "cuts — staging lives inside the reachable space, thresholds are never bent) + the 10 "
                  "deterministic pool pets (same seed/picks as v1). display{} blocks are UI metadata; "
                  "feature columns are model input and must not be repurposed. photo is a placeholder "
-                 "the web layer maps/replaces."),
+                 "the web layer maps/replaces. ARCHETYPE FLAG STAGING LIVES IN TWO SYNCED LOCATIONS: "
+                 "top-level 12-flag fields (what docs/js inference_api reads for triage/appeal scoring) "
+                 "and display.flags (additive UI mirror, same build-time source dict)."),
         "pets": entries,
     }
 

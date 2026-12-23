@@ -9,14 +9,26 @@ Model-chip language everywhere (no ONNX anywhere in this project): **"sha256-pin
 (gbdt-v1 trees + appeal rules arm)"**. The Photo Lab honesty line is fixed: knobs move a fitted-rules
 score inside a fixed band derived from OOF error; no popularity-forecast claims, ever.
 
-Fixtures (real roster ids from models/pet_roster.json, deep-link targets):
-- `demo-showcase-calm` = Pixel, 0.1y cat, showcase archetype; staged reachable config for the
-  triage `visibility_only` branch (calm urgency, appeal at/above the policy p75 cut).
-- `demo-neglected-lowlight` = Kuro, 5y dog, neglected archetype; staged for the
-  `photo_help_low_appeal` branch (appeal below the policy p25 cut). Used for both the opening
-  Photo Lab scrub and the routing beat, so scenes 1-2 and 4 tell one continuous story.
+Fixtures (real roster ids from models/pet_roster.json v2, deep-link targets):
+- `demo-showcase-calm` = Pixel, 1-month-old cat (roster Age=1), showcase archetype; staged reachable
+  config for the triage `visibility_only` branch (calm urgency 0.040, appeal 44.2 at/above policy p75).
+- `demo-neglected-lowlight` = Kuro, 5y dog (roster Age=60), neglected archetype; staged for the
+  `photo_help_low_appeal` branch (appeal 29.3 below policy p25, urgency 0.660 below fundraise cut).
+  Used for both the opening Photo Lab scrub and the routing beat, so scenes 1-2 and 4 tell one
+  continuous story.
+- FLAG STAGING LOCATIONS (read-only contract for capture tooling): each archetype entry carries its
+  exact 12-flag photo configuration in BOTH places — top-level fields (what docs/js inference_api
+  reads for triage/appeal scoring) and the additive `display.flags` mirror (UI convenience; same
+  build-time source, cannot drift). Capture states may read either; they are identical.
 - `luna` = Luna, 6y cat, Patron Match target for the streak/resurface beats. Fallback if the
   persona-to-pet ranking on the day differs: `mochi` (1y dog); re-capture S05-S07 only.
+
+Scene <-> UI-state mapping for capture_screenshots.mjs (post web-layer surfaces):
+dashboard demo-corner chips load the archetype pets by pet_id (S1/S3/S4 entry states); triage decline
+card = s03 (demo-showcase-calm); donor-home resurface panel = s07 (now backed by rankResurface:
+weak-signal churn risk + HEURISTIC-labeled suggested asks); urgency board ranked table = s08;
+honesty table = s10. Filenames below are unchanged from v2 because every scene slot still maps to a
+producible state once those surfaces exist.
 
 ## Scenes
 
@@ -44,9 +56,10 @@ Fixtures (real roster ids from models/pet_roster.json, deep-link targets):
 ### S3 - Triage decline card — 20s
 - surface: Triage decision card (`triage(profile)` pure client rules over M1+M2 outputs)
 - fixture/roster pet: `demo-showcase-calm` (Pixel)
-- exact UI state: open Pixel's triage card; it resolves to intervention `visibility_only` with the
-  line "Visibility only. Costs RM0." and reason codes (calm urgency cohort position, appeal above
-  the policy cut); confirm no donate button renders on this card; click one share/visibility action
+- exact UI state: from a dashboard demo-corner chip deep-linking `demo-showcase-calm`, open Pixel's
+  triage card; it resolves to intervention `visibility_only` with the line "Visibility only. Costs
+  RM0." and reason codes citing the cohort-derived policy cuts (calm urgency < p25, appeal >= config
+  p75); confirm no donate button renders on this card; click one share/visibility action
 - screenshot: `docs/screenshots/s03_triage_decline_pixel.png`
 - narration: "Pixel is calm and photogenic. The triage card declines fundraising for him. Visibility only, costs RM0."
 - rubric point: Impact & Viability (model allocates scarce donor attention); visible anti-pattern inversion vs score-everything entries
@@ -71,21 +84,29 @@ Fixtures (real roster ids from models/pet_roster.json, deep-link targets):
 - narration: "A short quiz maps your giving style to one pet. Your match: Luna, with a reason."
 - rubric point: Community Engagement award (personalized recurring hook); DS & Modeling via M3 patron-fit (shifted-holdout AUC 0.6965)
 
-### S6 - First recurring pledge + streak — 15s
-- surface: Simulated Checkout modal, then Donor Home
+### S6 - First recurring pledge + streak — 15s   [RE-CUT to shipped reality]
+- surface: Patron Match result -> Simulated Checkout modal, then Donor Home
 - fixture/roster pet: `luna`
-- exact UI state: choose the RM2/week tier for Luna; open checkout; SIMULATED watermark clearly in
-  frame; complete; land on Donor Home showing streak Week 1 and the pledge receipt card
+- re-cut rationale (synced with tools/make_video.py SCENES): no "RM2/week" tier exists in the
+  shipped ladder — RM25/RM50/RM100 are ONE-TIME campaign asks, and recurring weekly amounts come
+  from patronMatch's documented HEURISTIC (round(5 + 20*w_recurring), labeled as such in the UI).
+  The beat keeps the patron-pledge framing with that label visible in-frame.
+- exact UI state: from S5's result card, start Luna's suggested weekly pledge; checkout modal opens
+  AT the patron-suggested amount with SIMULATED watermark AND the heuristic ask-label clearly in
+  frame; complete; land on Donor Home showing streak Week 1 and the receipt card (amount + label)
 - screenshot: `docs/screenshots/s06_checkout_simulated_luna.png`, `docs/screenshots/s06b_streak_week1_donorhome.png`
-- narration: "Two ringgit a week starts a streak. The checkout is simulated and clearly labeled."
+- narration: "The suggested weekly ask is a labeled heuristic. Checkout stays simulated and clearly marked."
 - rubric point: Safe/labeled-simulation compliance shown in one beat; Premium Feature analog (recurring commitment)
 
 ### S7 - Returning donor resurface — 20s
 - surface: Donor Home + Resurface Panel
 - fixture/roster pet: `luna`
 - exact UI state: return visit (same browser profile, next-week state via the site's date advance or
-  a fresh seeded session); Donor Home shows streak Week 2; Resurface Panel shows Luna with a modeled
-  reason line ("donated N weeks, cause match"); one click replays a smaller pledge; receipt updates
+  a fresh seeded session); Donor Home shows streak Week 2; Resurface Panel (rankResurface over the
+  demo donor sample or the session's own donor record) ranks returning donors by weak-signal churn
+  risk — each row cites last-active days and its suggested ask is labeled HEURISTIC in-frame; Luna's
+  row carries a modeled reason line; one click replays a smaller pledge at the suggested ask; receipt
+  updates
 - screenshot: `docs/screenshots/s07_resurface_panel_week2.png`
 - narration: "A week later the panel brings Luna back, with a modeled reason to return."
 - rubric point: Community Engagement award evidence (repeat user activity with an explainable trigger)
@@ -138,7 +159,7 @@ Order matters because S06b/S07 depend on session state from S06.
 4. `s03_triage_decline_pixel.png` - `demo-showcase-calm` card resolved to visibility_only, RM0 line, no donate button
 5. `s04_triage_route_kuro_photohelp.png` - Kuro card on photo_help_low_appeal with reason codes and route button
 6. `s05_patronmatch_luna_result.png` - quiz result, Luna first, weekly amount, fit reason, synthetic-provenance chip
-7. `s06_checkout_simulated_luna.png` - checkout modal open for Luna RM2/week, SIMULATED watermark in frame
+7. `s06_checkout_simulated_luna.png` - checkout modal open at Luna's patron-suggested weekly amount; heuristic ask-label AND SIMULATED watermark in frame
 8. `s06b_streak_week1_donorhome.png` - Donor Home right after pledge, streak Week 1, receipt card
 9. `s07_resurface_panel_week2.png` - return visit state: Week 2, resurface panel with modeled reason
 10. `s08_urgency_board.png` - ranked board top section with one badge hover
@@ -161,7 +182,7 @@ Hover any number to see its dataset, validation scheme, metric, and trust tier. 
 Pixel is calm and photogenic. The triage card declines fundraising for him. Visibility only, costs RM0.
 Kuro waits longer and his photos undersell him. The card routes him to photo help first.
 A short quiz maps your giving style to one pet. Your match: Luna, with a reason.
-Two ringgit a week starts a streak. The checkout is simulated and clearly labeled.
+The suggested weekly ask is a labeled heuristic. Checkout stays simulated and clearly marked.
 A week later the panel brings Luna back, with a modeled reason to return.
 One model ranks every listing by long-stay risk, trained on real adoption records.
 Hosting costs nothing because scoring runs in your browser. Bot bursts get flagged.

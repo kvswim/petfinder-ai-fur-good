@@ -41,6 +41,7 @@ SOURCES = [
     "src/ml/triage_policy.py",
     "src/ml/synthetic_donors.py",
     "src/ml/train_donor.py",
+    "src/ml/build_demo_donors.py",
     "src/ml/bot_filter.py",
     "src/ml/export_js.py",
     "docs/js/model.js",
@@ -519,6 +520,26 @@ print(f"HONESTY LINE — donation_amount rank correlation degrades under the reg
       f"Spearman {amt['secondary_random_holdout']['spearman_oof']:.4f} (within A) -> "
       f"{amt['primary_shifted_holdout']['spearman_a_to_b']:.4f} (A->B); treat amounts as indicative only.")
 print("assumptions echo (writeup source):", json.dumps(m3["meta"]["assumptions_echo"]["regimeB_perturbations"]))
+""")
+
+    md("""
+## 4b. Demo donor sample for the resurface panel
+
+`build_demo_donors.py` carves a deterministic seed-42 sample of ~60 donors from the regime-A
+generator output through **the exact training aggregation** (`train_donor.churn_frame`: H1-snapshot
+features ≤ day 182 + year-end label), plus year-end history fields for UI display. The artifact
+is registered in the manifest with its pedigree note: *synthetic seeded sample of generator regime
+A; not real donor data*. `docs/js/inference_api.js` consumes it via `scoreChurn` / `rankResurface`.
+""")
+
+    code("""
+sys.argv = ["build_demo_donors.py", "--logs", str(OUT / "donor_logs_regimeA.csv"),
+            "--out", str(MODELS / "demo_donor_sample.json"),
+            "--manifest", str(MODELS / "manifest.json")]
+import build_demo_donors
+assert build_demo_donors.main() == 0, "demo donor sample build failed"
+_ds = json.loads((MODELS / "demo_donor_sample.json").read_text())
+print(f"demo donor sample: {len(_ds['donors'])} donors | pedigree: {_ds['pedigree_note']}")
 """)
 
     # ---------------- section 6: M4 ----------------
