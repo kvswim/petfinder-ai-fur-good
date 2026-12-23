@@ -1,0 +1,111 @@
+{
+  "photos": [
+    {
+      "file": "pet_01.jpg",
+      "source_pet_id": "0291e8ca0",
+      "state": "Selangor (41326)",
+      "attribution_required": true,
+      "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
+      "notes": "Selected by documented attribute rules: dog, infant (Age=3mo), breed 'Mixed Breed' (BreedID 307), PhotoAmt meta 30, bundle images 30 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 50131 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+    },
+    {
+      "file": "pet_02.jpg",
+      "source_pet_id": "4733d5e7a",
+      "state": "Selangor (41326)",
+      "attribution_required": true,
+      "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
+      "notes": "Selected by documented attribute rules: dog, infant (Age=1mo), breed 'Dalmatian' (BreedID 76), PhotoAmt meta 27, bundle images 27 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 80421 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+    },
+    {
+      "file": "pet_03.jpg",
+      "source_pet_id": "e470b6bd3",
+      "state": "Kuala Lumpur (41401)",
+      "attribution_required": true,
+      "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
+      "notes": "Selected by documented attribute rules: dog, adult (Age=24mo), breed 'Golden Retriever' (BreedID 109), PhotoAmt meta 24, bundle images 24 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 13924 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+    },
+    {
+      "file": "pet_04.jpg",
+      "source_pet_id": "bd16029b7",
+      "state": "Negeri Sembilan (41332)",
+      "attribution_required": true,
+      "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
+      "notes": "Selected by documented attribute rules: dog, adult (Age=18mo), breed 'Whippet' (BreedID 233), PhotoAmt meta 20, bundle images 20 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 14361 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+    },
+    {
+      "file": "pet_05.jpg",
+      "source_pet_id": "a6cbd39c2",
+      "state": "Negeri Sembilan (41332)",
+      "attribution_required": true,
+      "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
+      "notes": "Selected by documented attribute rules: dog, senior (Age=84mo), breed 'Basset Hound' (BreedID 19), PhotoAmt meta 21, bundle images 21 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 61712 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+    },
+    {
+      "file": "pet_06.jpg",
+      "source_pet_id": "3625dd7cf",
+      "state": "Kuala Lumpur (41401)",
+      "attribution_required": true,
+      "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
+      "notes": "Selected by documented attribute rules: dog, senior (Age=84mo), breed 'Cavalier King Charles Spaniel' (BreedID 58), PhotoAmt meta 14, bundle images 14 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 19908 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+    },
+    {
+      "file": "pet_07.jpg",
+      "source_pet_id": "2b0896bbe",
+      "state": "Selangor (41326)",
+      "attribution_required": true,
+      "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
+      "notes": "Selected by documented attribute rules: cat, infant (Age=2mo), breed 'Domestic Short Hair' (BreedID 266), PhotoAmt meta 30, bundle images 30 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 30662 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+    },
+    {
+      "file": "pet_08.jpg",
+      "source_pet_id": "8c1658988",
+      "state": "Selangor (41326)",
+      "attribution_required": true,
+      "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
+      "notes": "Selected by documented attribute rules: cat, infant (Age=5mo), breed 'Domestic Medium Hair' (BreedID 265), PhotoAmt meta 30, bundle images 30 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 12173 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+    },
+    {
+      "file": "pet_09.jpg",
+      "source_pet_id": "b23e29c89",
+      "state": "Selangor (41326)",
+      "attribution_required": true,
+      "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
+      "notes": "Selected by documented attribute rules: cat, adult (Age=24mo), breed 'Burmese' (BreedID 252), PhotoAmt meta 27, bundle images 27 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 15026 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+    },
+    {
+      "file": "pet_10.jpg",
+      "source_pet_id": "6aaf058b6",
+      "state": "Selangor (41326)",
+      "attribution_required": true,
+      "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
+      "notes": "Selected by documented attribute rules: cat, adult (Age=31mo), breed 'Calico' (BreedID 254), PhotoAmt meta 23, bundle images 23 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 17496 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+    },
+    {
+      "file": "pet_11.jpg",
+      "source_pet_id": "92df22369",
+      "state": "Selangor (41326)",
+      "attribution_required": true,
+      "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
+      "notes": "Selected by documented attribute rules: cat, senior (Age=72mo), breed 'Domestic Long Hair' (BreedID 264), PhotoAmt meta 5, bundle images 5 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 16238 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+    },
+    {
+      "file": "pet_12.jpg",
+      "source_pet_id": "a338df612",
+      "state": "Selangor (41326)",
+      "attribution_required": true,
+      "credit_string": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
+      "notes": "Selected by documented attribute rules: cat, senior (Age=84mo), breed 'British Shorthair' (BreedID 251), PhotoAmt meta 5, bundle images 5 \u2014 see curation_rules. Image #1 of the pet's listing photos (index 1 = default profile photo per dataset docs). Processed: EXIF stripped, orientation applied, longest side <=640px, JPEG q80, 32713 bytes. Not visually QC'd before download (impossible at curation time); metadata-only selection."
+    }
+  ],
+  "curation_rules": [
+    "Eligible: train.csv rows with PhotoAmt >= 3 (quality proxy) and >= 1 image present in the bundle's train_images tree.",
+    "Cells: species (dog/cat) x age bucket (infant <12mo, adult 12-60mo, senior >60mo); quota 2 per cell = 12 photos.",
+    "Within-cell order: PhotoAmt desc, available-image count desc, State asc, PetID asc (fully deterministic; no randomness).",
+    "Breed-diversity greedy pass: prefer a candidate whose Breed1 is not yet used among selections.",
+    "Image choice per pet: index 1 (the dataset docs' default profile photo), else lowest available index.",
+    "Processing: EXIF stripped + orientation applied, RGB conversion, longest side <=640px (downscale only, LANCZOS), JPEG quality 80 (stepped down only if the 100KB cap required it)."
+  ],
+  "credit_line": "Photos: PetFinder.my legacy adoption dataset (Kaggle competition data)",
+  "attribution_note": "Starter-dataset photos shown under host rulings permitting a limited reasonable subset in the public demo/video with proper accreditation (discussion threads 769579 + 770040). PetIDs are pseudonymous hashes; dataset license: 'Subject to Competition Rules'. Downloaded subset only (12 files, ~369KB source) \u2014 never the image corpus.",
+  "source_inventory": "petfinder-adoption-prediction/train_images/{PetID}-{n}.jpg (flat directory; 58,311 files; all 12 selected PetIDs resolve against train.csv PetID column \u2014 100% resolution)"
+}
