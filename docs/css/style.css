@@ -209,6 +209,35 @@ header.site .lang-slot { margin-left: auto; }
 .lang-btn:hover { filter: brightness(1.1); }
 
 footer.site { padding: 1.5rem 1rem; text-align: center; color: var(--ink-soft); font-size: 0.85rem; }
+footer.site p { margin: 0.2rem auto; }
+
+/* Real starter-listings gallery (docs/js/real_listings.js) */
+.gallery-grid {
+  display: grid; gap: 0.9rem; margin-top: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.listing-card {
+  display: flex; flex-direction: column; gap: 0.35rem;
+  border: 1px solid var(--line); border-radius: 12px; background: #fff;
+  padding: 0.6rem; text-align: left; cursor: pointer; font: inherit; color: inherit;
+}
+.listing-card:hover { border-color: var(--brand); }
+.listing-card img {
+  width: 100%; aspect-ratio: 4 / 3; object-fit: cover;
+  border-radius: 8px; background: #eef1f6; display: block;
+}
+.listing-card .listing-name { font-weight: 700; }
+.listing-card .chips { margin-top: 0; gap: 0.25rem 0.4rem; }
+.listing-chip {
+  font-size: 0.72rem; color: var(--ink-soft);
+  border: 1px solid var(--line); border-radius: 999px; padding: 0.05rem 0.5rem;
+}
+.listing-card .credit-badge {
+  font-size: 0.62rem; color: var(--ink-soft); line-height: 1.3;
+}
+.credit-line {
+  font-size: 0.75rem; color: var(--ink-soft); margin-top: 0.75rem; text-align: center;
+}
 
 @media (min-width: 40rem) {
   .split { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; }

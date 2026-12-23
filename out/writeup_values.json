@@ -1,0 +1,36 @@
+{
+  "generated_utc": "2026-12-23T07:19:00.243Z",
+  "node_version": "v24.21.0",
+  "inference_ms_p50": 0.0556,
+  "inference_ms_p90": 0.0832,
+  "load_bundle_ms": 9.8,
+  "first_visit_mb": 1.558,
+  "notes": "Node 24 desktop reference; phone-class measurement pending manual browser test",
+  "per_scorer_ms": {
+    "urgency": {
+      "p50": 0.0187,
+      "p90": 0.0248,
+      "min": 0.0075,
+      "max": 0.0694
+    },
+    "appeal": {
+      "p50": 0.0045,
+      "p90": 0.0091,
+      "min": 0.0024,
+      "max": 0.0837
+    },
+    "tiers": {
+      "p50": 0.0307,
+      "p90": 0.0455,
+      "min": 0.0176,
+      "max": 1.0299
+    }
+  },
+  "first_visit_bytes_raw": 1558266,
+  "first_visit_bytes_gzip": 353035,
+  "iterations": 300,
+  "warmup_iterations": 40,
+  "profile_override": {
+    "Blur": 1
+  }
+}

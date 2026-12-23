@@ -21,6 +21,7 @@ const en = {
   "common.language": "Language",
   "common.main_aria": "Main",
   "common.load_error": "Model bundle or label maps failed to load — scoring is unavailable. Serve the site over HTTP and re-run tools/build_site.mjs.",
+  "common.photo_credit": "Demo listings and photos: PetFinder.my legacy adoption dataset via Kaggle; used under a limited attributed subset per competition rules",
 
   // species (display labels; form values stay cat/dog/other)
   "species.cat": "Cat",
@@ -92,6 +93,15 @@ const en = {
   "dash.alt_mochi": "Mochi placeholder photo",
   "dash.alt_pepper": "Pepper placeholder photo",
   "dash.alt_nibbles": "Nibbles placeholder photo",
+
+  // real starter listings gallery (docs/js/real_listings.js — attributed subset)
+  "gallery.title": "Real starter listings",
+  "gallery.desc": "Twelve real pets from the PetFinder.my adoption dataset, shown as a limited attributed subset under competition host rulings. Open any card to run its campaign through the same in-browser models.",
+  "gallery.open_aria": "Open campaign page for {name}",
+  "gallery.unnamed": "Unnamed listing",
+  "gallery.breed_unknown": "Breed not in labels",
+  "gallery.age_unknown": "Age unknown",
+  "gallery.no_desc": "No description provided",
 
   // dashboard.js injected copy
   "dash.err_no_name": "Please enter at least a pet name before running the analysis.",
@@ -283,6 +293,7 @@ const ms = {
   "common.language": "Bahasa",
   "common.main_aria": "Utama",
   "common.load_error": "Bundle model atau peta label gagal dimuatkan — pemarkahan tidak tersedia. Sediakan laman melalui HTTP dan jalankan semula tools/build_site.mjs.",
+  "common.photo_credit": "Senarai dan foto demo: set data adoption warisan PetFinder.my melalui Kaggle; digunakan di bawah subset terhad berkredit mengikut peraturan pertandingan",
 
   // species
   "species.cat": "Kucing",
@@ -354,6 +365,15 @@ const ms = {
   "dash.alt_mochi": "Foto placeholder Mochi",
   "dash.alt_pepper": "Foto placeholder Pepper",
   "dash.alt_nibbles": "Foto placeholder Nibbles",
+
+  // galeri senarai pemula sebenar (docs/js/real_listings.js — subset berkcredit)
+  "gallery.title": "Senarai permulaan sebenar",
+  "gallery.desc": "Dua belas haiwan sebenar daripada set data adoption PetFinder.my, dipaparkan sebagai subset terhad berkcredit di bawah keputusan host pertandingan. Buka mana-mana kad untuk menjalankan kempen melalui model dalam pelayar yang sama.",
+  "gallery.open_aria": "Buka halaman kempen untuk {name}",
+  "gallery.unnamed": "Senarai tanpa nama",
+  "gallery.breed_unknown": "Jenis tidak dalam label",
+  "gallery.age_unknown": "Umur tidak diketahui",
+  "gallery.no_desc": "Tiada keterangan diberikan",
 
   // dashboard.js injected copy
   "dash.err_no_name": "Sila masukkan nama haiwan sekurang-kurangnya sebelum menjalankan analisis.",

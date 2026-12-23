@@ -143,6 +143,13 @@
 
   <section class="card" id="humility-panel" aria-live="polite"></section>
 
+  <section class="card" id="real-listings">
+    <h2 data-i18n="gallery.title">Real starter listings</h2>
+    <p class="muted" data-i18n="gallery.desc">Twelve real pets from the PetFinder.my adoption dataset, shown as a limited attributed subset under competition host rulings. Open any card to run its campaign through the same in-browser models.</p>
+    <div id="gallery-grid" class="gallery-grid" aria-live="polite"></div>
+    <p class="credit-line" data-i18n="common.photo_credit">Demo listings and photos: PetFinder.my legacy adoption dataset via Kaggle; used under a limited attributed subset per competition rules</p>
+  </section>
+
   <section class="card safety-card">
     <p>
       <button type="button" class="btn secondary" id="bot-burst-btn" data-i18n="safety.burst_btn">Simulate bot burst</button>
@@ -155,8 +162,9 @@
   </section>
 </main>
 
-<footer class="site" data-i18n="dash.footer">
-  BrightPaws rescuer dashboard · all inference in-browser · demo data only
+<footer class="site">
+  <p data-i18n="dash.footer">BrightPaws rescuer dashboard · all inference in-browser · demo data only</p>
+  <p class="credit-line" data-i18n="common.photo_credit">Demo listings and photos: PetFinder.my legacy adoption dataset via Kaggle; used under a limited attributed subset per competition rules</p>
 </footer>
 </body>
 </html>

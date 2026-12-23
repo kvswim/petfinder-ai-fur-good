@@ -14,6 +14,7 @@ import { loadLabelMaps, toModelProfile } from "./profile_mapper.js";
 import { generateTrafficEvents, makeBotBurst, renderSafetyPanel } from "./bots.js";
 import { PHOTO_FLAGS, DEFAULT_FLAG_STATES, QUIZ_QUESTIONS } from "./photo_lab.js";
 import { renderProvenanceBadge, renderHumilityPanel } from "./provenance.js";
+import { REAL_LISTINGS, LISTING_CREDIT } from "./real_listings.js";
 import { t, onLangChange } from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
@@ -43,6 +44,7 @@ async function init() {
   wirePatronMatch();
   renderHumilityPanel($("humility-panel"), manifest);
   renderArmLine();
+  renderGallery();
 
   // Language switch: regenerate deterministic traffic (same seed -> same ts/session/
   // numbers, freshly translated flags) and re-render every injected panel.
@@ -61,6 +63,7 @@ async function init() {
     }
     renderHumilityPanel($("humility-panel"), manifest);
     renderArmLine();
+    renderGallery(); // chip labels are localized; card order/data is static
     if (lastPersona) renderPatronResults(lastPersona);
     const quizBtn = $("patron-quiz-btn");
     if (quizBtn && lastPersona) quizBtn.textContent = t("patron.retake");
@@ -490,6 +493,66 @@ function renderArmLine() {
     p.textContent = entry.note; // artifact text, verbatim by design
     details.append(summary, p);
     box.appendChild(details);
+  }
+}
+
+// ---------------- real starter-listings gallery ----------------
+// Cards link to campaign.html#raw=<pet_id>; the campaign page resolves the listing
+// from REAL_LISTINGS by id (never embed profile blobs in URLs). Every card carries
+// the attribution credit required by the dataset license / host rulings.
+
+function renderGallery() {
+  renderGalleryGrid($("gallery-grid"));
+}
+
+// Exported seam for tools/check_site.mjs: renders the full gallery into any grid
+// element under a stubbed document (Node-side DOM verification of credits/chips).
+export function renderGalleryGrid(grid) {
+  if (!grid) return; // section absent (e.g. older cached page) — degrade quietly
+  grid.textContent = "";
+  for (const listing of REAL_LISTINGS) {
+    const d = listing.display || {};
+    const name = d.name || t("gallery.unnamed");
+
+    const card = el("a", "listing-card");
+    // pet id only in the URL — never embed profile blobs (they live in REAL_LISTINGS)
+    card.href = "campaign.html#raw=" + encodeURIComponent(listing.pet_id);
+    card.setAttribute("aria-label", t("gallery.open_aria", { name }));
+
+    const img = document.createElement("img");
+    img.src = listing.photo;
+    img.alt = name;
+    img.loading = "lazy";
+    img.width = 300;
+    img.height = 225;
+    card.appendChild(img);
+
+    const nm = el("span", "listing-name");
+    nm.textContent = name; // dataset text via textContent — no injection surface
+    card.appendChild(nm);
+
+    const chips = el("span", "chips");
+    const chipTexts = [];
+    if (d.species) {
+      const key = "species." + String(d.species).toLowerCase();
+      const label = t(key);
+      chipTexts.push(label === key ? String(d.species) : label);
+    }
+    if (d.age_years != null) chipTexts.push(t("camp.age", { n: d.age_years }));
+    else chipTexts.push(t("gallery.age_unknown"));
+    chipTexts.push(d.breed_name || t("gallery.breed_unknown"));
+    for (const text of chipTexts) {
+      const chip = el("span", "listing-chip");
+      chip.textContent = text;
+      chips.appendChild(chip);
+    }
+    card.appendChild(chips);
+
+    const credit = el("span", "credit-badge");
+    credit.textContent = LISTING_CREDIT; // verbatim attribution (manifest credit_line), every card
+    card.appendChild(credit);
+
+    grid.appendChild(card);
   }
 }
 

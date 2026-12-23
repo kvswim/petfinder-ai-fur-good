@@ -12,7 +12,7 @@
 //   (d) PASS/FAIL table; non-zero exit on any failure.
 
 import { createServer } from "node:http";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, stat, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -27,6 +27,7 @@ const PURE_MODULES = [
   "js/photo_lab.js",      // quiz constants + legacy triage reference; thresholds mirror artifacts
   "js/provenance.js",
   "js/profile_mapper.js", // app-layer friendly->raw mapping (pure)
+  "js/real_listings.js",  // generated attributed starter-listing data (pure)
   "js/app.js",            // facade: USE_MOCK flag selects mock vs real inference impls
   "js/donors.js",
   "js/bots.js",
@@ -120,12 +121,18 @@ async function collectAssets(baseUrl, visited = new Set()) {
       for (const m of text.matchAll(/(?:src|href)\s*=\s*["']([^"'#?]+)["']/g)) refs.add(m[1]);
     } else if (/\.(js|mjs)$/.test(current)) {
       for (const m of text.matchAll(/(?:import\s+(?:[\w*{}\s,]*from\s*)?|import\()\s*["'](\.[^"']+)["']/g)) refs.add(m[1]);
+      // runtime-referenced local images (e.g. real_listings.js photo paths, fixture svgs):
+      // these are data strings, not imports — collect them so the 200-scan covers them.
+      for (const m of text.matchAll(/["'](img\/[^"']+\.(?:jpg|jpeg|png|svg|webp))["']/g)) refs.add(m[1]);
     } else if (current.endsWith(".css")) {
       for (const m of text.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) refs.add(m[1]);
     }
     for (const ref of refs) {
       if (/^(https?:)?\/\//.test(ref) || ref.startsWith("data:") || ref.startsWith("mailto:")) continue;
-      const abs = new URL(ref, baseDir);
+      // JS data-string image paths ("img/...") are resolved by browsers against the
+      // importing PAGE (docs/ root), not the module — use the page URL as base.
+      const isJsImgLiteral = /\.(js|mjs)$/.test(current) && /^img\//.test(ref);
+      const abs = new URL(ref, isJsImgLiteral ? baseUrl : baseDir);
       if (abs.origin !== new URL(baseUrl).origin) continue; // same-origin only by design
       queue.push(abs.href);
     }
@@ -515,6 +522,124 @@ async function checkRealInference() {
   }
 }
 
+// ---------- Real starter-listings gallery (attributed subset) ----------
+async function checkRealListings() {
+  const rlUrl = pathToFileURL(path.join(DOCS, "js", "real_listings.js")).href;
+  try {
+    const { REAL_LISTINGS, LISTING_CREDIT } = await import(rlUrl);
+
+    // --- shape: exactly 12 entries in manifest order, all fields present ---
+    const manifest = JSON.parse(await readFile(path.join(DOCS, "img", "photos", "manifest.json"), "utf8"));
+    record(
+      "REAL_LISTINGS: exactly 12 entries, manifest order preserved",
+      Array.isArray(REAL_LISTINGS) && REAL_LISTINGS.length === 12 &&
+        REAL_LISTINGS.every((l, i) => l.photo === "img/photos/" + manifest.photos[i].file),
+      `n=${Array.isArray(REAL_LISTINGS) ? REAL_LISTINGS.length : "?"}`
+    );
+
+    const shapeOk = REAL_LISTINGS.every((l) =>
+      typeof l.pet_id === "string" && l.pet_id.length > 0 &&
+      l.display && typeof l.display === "object" &&
+      l.raw && typeof l.raw.Type === "number" && typeof l.raw.Age === "number");
+    record("REAL_LISTINGS: every entry carries pet_id + display{} + raw integer-coded columns", shapeOk);
+
+    // --- attribution: credit string verbatim in module export, comment header, and all 3 page footers ---
+    const rlSrc = await readFile(path.join(DOCS, "js", "real_listings.js"), "utf8");
+    const creditInModule = LISTING_CREDIT === manifest.credit_line && rlSrc.includes("//   " + manifest.credit_line);
+    let footerOk = true;
+    for (const page of PAGES) {
+      const html = await readFile(path.join(DOCS, page), "utf8");
+      if (!html.includes('data-i18n="common.photo_credit"')) footerOk = false;
+    }
+    record("credit string: LISTING_CREDIT === manifest credit_line, present in module comment + all 3 page footers",
+      creditInModule && footerOk, `footer=${footerOk}`);
+
+    // --- rendered DOM stub: gallery cards each carry the credit badge + campaign #raw= link ---
+    const dashUrl = pathToFileURL(path.join(DOCS, "js", "dashboard.js")).href;
+    const campUrl = pathToFileURL(path.join(DOCS, "js", "campaign.js")).href;
+    const savedDoc = globalThis.document;
+    let domOk = false; let domDetail = "";
+    try {
+      // dashboard.js only boots init() when BOTH document and window exist; stubbing
+      // document alone keeps the import side-effect-free while renderGalleryGrid works.
+      globalThis.document = { createElement: (tag) => makeStubEl(tag) };
+      const dash = await import(dashUrl);
+      const grid = makeStubEl("div");
+      dash.renderGalleryGrid(grid);
+      const cards = grid.children.filter((c) => (c._cls || "").split(" ").includes("listing-card"));
+      domOk = cards.length === 12 && cards.every((c, i) => {
+        const credit = c.children.find((k) => (k._cls || "").split(" ").includes("credit-badge"));
+        const chipCount = c.children.filter((k) => (k._cls || "").split(" ").includes("chips"))
+          .reduce((n, k) => n + k.children.length, 0);
+        return credit && credit._text === LISTING_CREDIT &&
+          c.href === "campaign.html#raw=" + encodeURIComponent(REAL_LISTINGS[i].pet_id) &&
+          chipCount >= 3; // species + age + breed chips (unknown codes still render a chip)
+      });
+      domDetail = `cards=${cards.length}`;
+    } finally {
+      if (savedDoc === undefined) delete globalThis.document;
+      else globalThis.document = savedDoc;
+    }
+    record("gallery DOM stub: 12 cards, credit badge on every card, #raw= href + >=3 chips each", domOk, domDetail);
+
+    // --- campaign #raw= round-trip via the exported resolver (all 12 ids) ---
+    const camp = await import(campUrl);
+    let rtBad = [];
+    for (const l of REAL_LISTINGS) {
+      const got = camp.readRawListingFromLocation({ hash: "#raw=" + encodeURIComponent(l.pet_id) });
+      if (!got || got.pet_id !== l.pet_id || got.display.name !== l.display.name) rtBad.push(l.pet_id);
+    }
+    const noCollision =
+      camp.readRawListingFromLocation({ hash: "#p=eyJ4IjoxfQ" }) === null &&
+      camp.readRawListingFromLocation({ hash: "#raw=not-a-real-id" }) === null;
+    record("campaign #raw= round-trip resolves all 12 listings by id; #p= and unknown ids do not collide",
+      rtBad.length === 0 && noCollision, rtBad.join(",") || "clean");
+
+    // --- photo files exist on disk (full mode additionally asserts HTTP 200 via the asset scan) ---
+    const missing = [];
+    for (const l of REAL_LISTINGS) {
+      if (!existsSync(path.join(DOCS, l.photo))) missing.push(l.photo);
+    }
+    record("all 12 listing photos exist under docs/img/photos/", missing.length === 0, missing.join(",") || "12/12");
+
+    // --- every raw column set scores through the REAL bundle (no throws; urgency in [0,1]) ---
+    const appUrl = pathToFileURL(path.join(DOCS, "js", "app.js")).href;
+    const app = await import(appUrl);
+    app.configureInference({ basePath: MODELS_DIR });
+    const bundle = await app.loadBundle();
+    let scoreBad = [];
+    for (const l of REAL_LISTINGS) {
+      try {
+        const u = app.scoreUrgency(bundle, l.raw);
+        if (!(Number.isFinite(u.score) && u.score >= 0 && u.score <= 1)) scoreBad.push(`${l.pet_id}:urgency=${u.score}`);
+        const a = app.scoreAppealWithBand(l.raw, {});
+        if (!Array.isArray(a.tips) || a.tips.length !== 3) scoreBad.push(`${l.pet_id}:tips`);
+        const t = app.recommendTiers(bundle, l.raw);
+        if (t.length !== 3) scoreBad.push(`${l.pet_id}:tiers`);
+      } catch (e) {
+        scoreBad.push(`${l.pet_id}:${e.message.split("\n")[0].slice(0, 60)}`);
+      }
+    }
+    record("all 12 listing raw profiles score through the real bundle (urgency [0,1], tips 3, tiers 3)",
+      scoreBad.length === 0, scoreBad.join("; ") || "12/12 clean");
+
+    // --- payload gate: docs/ total stays under 2 MB after the gallery additions ---
+    let total = 0;
+    async function walk(dir) {
+      for (const ent of await readdir(dir, { withFileTypes: true })) {
+        const p = path.join(dir, ent.name);
+        if (ent.isDirectory()) await walk(p);
+        else total += (await stat(p)).size;
+      }
+    }
+    await walk(DOCS);
+    record(`docs/ payload under 2 MB after gallery additions (${total} B = ${(total / 1e6).toFixed(3)} MB)`,
+      total < 2_000_000, `${(total / 1048576).toFixed(3)} MiB`);
+  } catch (e) {
+    record("Real-listings gallery checks", false, e.message);
+  }
+}
+
 // ---------- i18n checks ----------
 // Keys built by string concatenation at call sites (static t("literal") scan cannot see them).
 const DYNAMIC_KEYS = [
@@ -745,6 +870,7 @@ try {
   await checkLunaFixture();
   await checkContractV2();
   await checkRealInference();
+  await checkRealListings();
   const i18n = await import(pathToFileURL(path.join(DOCS, "js", "i18n.js")).href);
   await checkI18n(i18n);
 } catch (e) {

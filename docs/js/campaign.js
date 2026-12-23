@@ -5,6 +5,7 @@
 import { readProfileFromLocation, hashString } from "./data.js";
 import { loadBundle, scoreAppeal, recommendTiers } from "./app.js";
 import { loadLabelMaps, toModelProfile } from "./profile_mapper.js";
+import { REAL_LISTINGS, LISTING_CREDIT } from "./real_listings.js";
 import { recordPledge, totalForPet, getStreak } from "./donors.js";
 import { openCheckoutModal } from "./checkout.js";
 import { t, onLangChange } from "./i18n.js";
@@ -16,6 +17,39 @@ let bundle = null;
 let maps = null; // label_maps.json consumed verbatim by the app-layer mapper
 let profile = null;
 let mapNotes = []; // honest fallback disclosures from mapping this profile
+let rawListing = null; // set when this campaign was opened via #raw=<pet_id> (real starter listing)
+
+// Real-listing campaigns resolve ONLY by pet id from REAL_LISTINGS (never embed
+// profile blobs in URLs). Display fields may carry nulls for codes the label
+// dictionaries do not cover; the story card substitutes localized honest fallbacks.
+// Exported seam for tools/check_site.mjs (#raw= round-trip verification).
+export function readRawListingFromLocation(loc) {
+  const hash = (loc && loc.hash) || "";
+  const m = hash.match(/[#&]raw=([^&]+)/);
+  if (!m) return null;
+  let petId;
+  try {
+    petId = decodeURIComponent(m[1]);
+  } catch {
+    petId = m[1];
+  }
+  return REAL_LISTINGS.find((l) => l.pet_id === petId) || null;
+}
+
+function displayProfileFromListing(listing) {
+  const d = listing.display || {};
+  return {
+    id: listing.pet_id,
+    name: d.name != null ? d.name : null,
+    species: d.species != null ? d.species : "other",
+    age_years: d.age_years != null ? d.age_years : null,
+    breed: d.breed_name != null ? d.breed_name : null,
+    colors: [],
+    gender: d.gender != null ? d.gender : "unknown",
+    description: d.description != null ? d.description : null,
+    photo: listing.photo || "img/pet_placeholder.svg",
+  };
+}
 
 // ---- Progress math: deterministic; never Math.random at runtime ----
 
@@ -38,7 +72,8 @@ function pledgeNote() {
 // ---- Page init ----
 
 async function init() {
-  profile = readProfileFromLocation(window.location);
+  rawListing = readRawListingFromLocation(window.location);
+  profile = rawListing ? displayProfileFromListing(rawListing) : readProfileFromLocation(window.location);
   // Language switch re-renders whichever state is active.
   onLangChange(() => {
     if (profile) renderCampaign();
@@ -63,6 +98,12 @@ async function init() {
 // bundle or maps are unavailable -> caller shows an honest error instead of scores.
 function resolveModelProfile() {
   if (!bundle || bundle.fallback === true) return null;
+  if (rawListing) {
+    // Real starter listing: raw carries the exact integer-coded train.csv feature
+    // columns -> roster-v2-style passthrough. No friendlyToRaw mapping happens here.
+    mapNotes = [];
+    return rawListing.raw;
+  }
   const rosterPet = (bundle.roster && Array.isArray(bundle.roster.pets))
     ? bundle.roster.pets.find((p) => p.pet_id === profile.id)
     : null;
@@ -157,13 +198,23 @@ function buildStoryCard() {
 
   const col2 = el("div", "");
   const h1 = document.createElement("h1");
-  h1.textContent = profile.name || t("camp.unnamed");
+  // Honest fallbacks for real-listing nulls (dataset codes outside the label maps).
+  h1.textContent = profile.name || t(rawListing ? "gallery.unnamed" : "camp.unnamed");
   const metaP = el("p", "muted");
   metaP.textContent =
     [speciesLabel(profile.species), profile.breed].filter(Boolean).join(" · ") +
-    (profile.age_years != null ? " · " + t("camp.age", { n: profile.age_years }) : "");
+    (profile.age_years != null
+      ? " · " + t("camp.age", { n: profile.age_years })
+      : rawListing ? " · " + t("gallery.age_unknown") : "");
   const descP = el("p", "");
-  descP.textContent = profile.description || "";
+  descP.textContent = profile.description || (rawListing ? t("gallery.no_desc") : "");
+  if (rawListing) {
+    // Attribution rides with the real photo on every real-listing campaign view.
+    const creditP = el("p", "credit-line");
+    creditP.style.textAlign = "left";
+    creditP.textContent = LISTING_CREDIT;
+    descP.after(creditP);
+  }
   col2.append(h1, metaP, descP);
 
   card.append(col1, col2);

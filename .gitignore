@@ -10,6 +10,7 @@ data/
 out/*
 !out/bundle_sizes.json
 !out/cost_table.md
+!out/writeup_values.json
 
 # Video media intermediates (final MP4 stays untracked too; operator uploads it)
 video/media/
