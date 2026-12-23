@@ -31,8 +31,19 @@ pages (all fetched and verified 2026-12-23). Deadlines are 11:59 PM UTC per the 
    as in step 2 so the agent can push and enable Pages.
    Expected outcome: an empty public repo exists under kvswim and the agent finishes steps of item 3.
 
-Note for the deploy executor (no action needed unless something fails): docs/ has no `.nojekyll` file
-today. If GitHub's Jekyll processing interferes, the agent adds an empty `.nojekyll` during deploy.
+**Manual fallback if no PAT by Jan 10** — fully operator-driven alternative; no token is handed to anyone:
+1. Create an empty PUBLIC repo `kvswim/petfinder-ai-fur-good` on github.com — do NOT initialize with a
+   README or license (the local history already carries them).
+2. From the project root run `git remote add origin https://github.com/kvswim/petfinder-ai-fur-good.git`
+   then `git push -u origin main` (GitHub prompts for credentials; an agent-assisted session can drive it if Kyle is present).
+3. Repo Settings → Pages → Source: "Deploy from a branch", Branch: `main`, folder `/docs` → Save.
+   `.nojekyll` is already committed, so this step needs no extra repo file.
+4. Wait ~1–2 minutes, open https://kvswim.github.io/petfinder-ai-fur-good/ and confirm it loads.
+5. Tell the agent session the URL is live: it runs `node tools/check_site.mjs --url https://kvswim.github.io/petfinder-ai-fur-good/`,
+   fills `{DEMO_URL}` into docs/writeup_final.md via the scripted replace, and commits.
+
+Note for the deploy executor (no action needed unless something fails): `docs/.nojekyll` is committed
+(P4-deploy), so GitHub serves `/docs` assets without Jekyll processing; the agent's dry-run gate verifies it.
 
 ## 2. FEB 18: Kaggle actions (every click here is yours)
 
