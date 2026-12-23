@@ -5,15 +5,18 @@ Photo Lab scrub (0:00-0:30), then the triage decline card, then Patron Match plu
 resurface shot. Commodity surfaces (urgency board, simulated checkout, bot-burst button, cost table)
 appear only as texture scenes 8-9.
 
-Model-chip language everywhere (no ONNX anywhere in this project): **"sha256-pinned JSON model files
-(gbdt-v1 trees + appeal rules arm)"**. The Photo Lab honesty line is fixed: knobs move a fitted-rules
-score inside a fixed band derived from OOF error; no popularity-forecast claims, ever.
+Model-chip language everywhere — positive phrasing ONLY (there is no ONNX anywhere in this project):
+**"gbdt-v1 sha256-pinned JSON trees + rules-arm coefficients, manifest-verified"**. The Photo Lab
+honesty line is fixed: knobs move a fitted-rules score inside a fixed band derived from OOF error;
+no popularity-forecast claims, ever.
 
-Fixtures (real roster ids from models/pet_roster.json v2, deep-link targets):
-- `demo-showcase-calm` = Pixel, 1-month-old cat (roster Age=1), showcase archetype; staged reachable
-  config for the triage `visibility_only` branch (calm urgency 0.040, appeal 44.2 at/above policy p75).
-- `demo-neglected-lowlight` = Kuro, 5y dog (roster Age=60), neglected archetype; staged for the
-  `photo_help_low_appeal` branch (appeal 29.3 below policy p25, urgency 0.660 below fundraise cut).
+Fixtures (real roster ids from models/pet_roster.json v2, deep-link targets; display.name values
+verified against the artifact, not assumed):
+- `demo-showcase-calm` = Pixel, 1-month-old cat (roster Age=1; display.name "Pixel (showcase archetype)"),
+  showcase archetype; staged reachable config for the triage `visibility_only` branch (calm urgency
+  0.040, appeal 44.2 at/above the policy config-space p75 cut).
+- `demo-neglected-lowlight` = Kuro, 5y dog (roster Age=60; display.name "Kuro (neglected archetype)"),
+  neglected archetype; staged for the `photo_help_low_appeal` branch (appeal 29.3 below policy p25 cut).
   Used for both the opening Photo Lab scrub and the routing beat, so scenes 1-2 and 4 tell one
   continuous story.
 - FLAG STAGING LOCATIONS (read-only contract for capture tooling): each archetype entry carries its
@@ -98,18 +101,24 @@ producible state once those surfaces exist.
 - narration: "The suggested weekly ask is a labeled heuristic. Checkout stays simulated and clearly marked."
 - rubric point: Safe/labeled-simulation compliance shown in one beat; Premium Feature analog (recurring commitment)
 
-### S7 - Returning donor resurface — 20s
-- surface: Donor Home + Resurface Panel
-- fixture/roster pet: `luna`
+### S7 - Returning donor resurface — 20s   [FACT-CHECKED against docs/js/donor.js]
+- surface: Donor Home + Resurface Panel (donor.js renderGiving + renderResurfacePanel)
+- fixture/roster pet: `luna` — receipts/streak ONLY; the ranked panel lists synthetic-sample DONORS,
+  not pets (donor.js resolves pet names for receipts via FIXTURE_PETS, never in the ranked table)
 - exact UI state: return visit (same browser profile, next-week state via the site's date advance or
-  a fresh seeded session); Donor Home shows streak Week 2; Resurface Panel (rankResurface over the
-  demo donor sample or the session's own donor record) ranks returning donors by weak-signal churn
-  risk — each row cites last-active days and its suggested ask is labeled HEURISTIC in-frame; Luna's
-  row carries a modeled reason line; one click replays a smaller pledge at the suggested ask; receipt
-  updates
+  a fresh seeded session); Donor Home shows streak Week 2 + updated receipt card; Resurface Panel
+  (rankResurface over models/demo_donor_sample.json — the seeded SYNTHETIC sample only, top 10 rows)
+  ranks returning donors by weak-signal churn risk: donor id, risk to 3 decimals, suggested ask as
+  "RM{n}" WITH a heuristic badge (never bare), and the row's verbatim reason string; below the table
+  the artifact's pedigree provenance line ("synthetic seeded sample of generator regime A; not real
+  donor data") and the model's honesty band-note rendered verbatim (shifted-holdout AUC 0.5846,
+  H1-snapshot protocol). Rows are display-only — there is NO replay click handler in shipped code, so
+  no on-screen "one-click replay" beat; if the bundle/sample is missing the panel degrades to an
+  honest unavailable notice with zero fabricated rows.
 - screenshot: `docs/screenshots/s07_resurface_panel_week2.png`
-- narration: "A week later the panel brings Luna back, with a modeled reason to return."
-- rubric point: Community Engagement award evidence (repeat user activity with an explainable trigger)
+- narration: "Return visits grow your streak, and the panel surfaces at-risk donors with honest, labeled scores."
+- rubric point: Community Engagement award evidence (repeat-user streak + radical honesty: weak-signal
+  churn line and heuristic-labeled asks rendered verbatim from artifacts)
 
 ### S8 - Urgency board texture — 10s
 - surface: Urgency Board (roster pool pets demo-01..demo-10)
@@ -161,7 +170,7 @@ Order matters because S06b/S07 depend on session state from S06.
 6. `s05_patronmatch_luna_result.png` - quiz result, Luna first, weekly amount, fit reason, synthetic-provenance chip
 7. `s06_checkout_simulated_luna.png` - checkout modal open at Luna's patron-suggested weekly amount; heuristic ask-label AND SIMULATED watermark in frame
 8. `s06b_streak_week1_donorhome.png` - Donor Home right after pledge, streak Week 1, receipt card
-9. `s07_resurface_panel_week2.png` - return visit state: Week 2, resurface panel with modeled reason
+9. `s07_resurface_panel_week2.png` - return visit state: Donor Home streak Week 2 + receipt card; resurface panel top-10 synthetic-sample donors with heuristic badges and the pedigree/honesty band-note lines visible
 10. `s08_urgency_board.png` - ranked board top section with one badge hover
 11. `s09a_cost_table.png` - cost & margin section populated (re-capture after P6 fills measured numbers)
 12. `s09b_botburst_flags.png` - mid-burst with flag reasons and held-count visible
@@ -183,7 +192,7 @@ Pixel is calm and photogenic. The triage card declines fundraising for him. Visi
 Kuro waits longer and his photos undersell him. The card routes him to photo help first.
 A short quiz maps your giving style to one pet. Your match: Luna, with a reason.
 The suggested weekly ask is a labeled heuristic. Checkout stays simulated and clearly marked.
-A week later the panel brings Luna back, with a modeled reason to return.
+Return visits grow your streak, and the panel surfaces at-risk donors with honest, labeled scores.
 One model ranks every listing by long-stay risk, trained on real adoption records.
 Hosting costs nothing because scoring runs in your browser. Bot bursts get flagged.
 We label what is real, what is simulated, and what we do not claim.

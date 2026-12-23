@@ -32,6 +32,13 @@ from pathlib import Path
 # uses the patron-pledge framing with the heuristic label visible in-frame. Scene seconds,
 # ids, and screenshot filenames are UNCHANGED (total still exactly 180 s); every scene slot
 # maps to a producible capture state per script.md's "Scene <-> UI-state mapping".
+#
+# v2.2 FACT-CHECK (synced with video/script.md): S7 narration aligned to shipped donor.js —
+# the resurface panel ranks the seeded SYNTHETIC demo-donor sample (top 10, no replay handler,
+# rows are donors not pets) and renders the pedigree + weak-signal honesty band-note verbatim;
+# the old "brings Luna back / modeled reason" beat described unshipped behavior. Model-chip
+# language canonicalized to "gbdt-v1 sha256-pinned JSON trees + rules-arm coefficients,
+# manifest-verified". Seconds/ids/filenames unchanged (total still exactly 180 s).
 # ---------------------------------------------------------------------------
 
 SCENES = [
@@ -55,7 +62,7 @@ SCENES = [
      "narration": "The suggested weekly ask is a labeled heuristic. Checkout stays simulated and clearly marked."},
     {"id": "S7", "seconds": 20,
      "screenshots": ["s07_resurface_panel_week2.png"],
-     "narration": "A week later the panel brings Luna back, with a modeled reason to return."},
+     "narration": "Return visits grow your streak, and the panel surfaces at-risk donors with honest, labeled scores."},
     {"id": "S8", "seconds": 10,
      "screenshots": ["s08_urgency_board.png"],
      "narration": "One model ranks every listing by long-stay risk, trained on real adoption records."},
