@@ -623,18 +623,23 @@ async function checkRealListings() {
     record("all 12 listing raw profiles score through the real bundle (urgency [0,1], tips 3, tiers 3)",
       scoreBad.length === 0, scoreBad.join("; ") || "12/12 clean");
 
-    // --- payload gate: docs/ total stays under 2 MB after the gallery additions ---
+    // --- payload gate: docs/ total stays under 2 MB (deployed-site scope) ---
+    // docs/screenshots/ is EXCLUDED from measurement per the P6 capture brief: it holds
+    // generated video-plan/UAT media (gitignored, reproducible via tools/capture_screenshots.mjs),
+    // not part of the deployed bundle. Exclusion noted here and in out/bundle_sizes.json.
     let total = 0;
     async function walk(dir) {
       for (const ent of await readdir(dir, { withFileTypes: true })) {
         const p = path.join(dir, ent.name);
-        if (ent.isDirectory()) await walk(p);
-        else total += (await stat(p)).size;
+        if (ent.isDirectory()) {
+          if (dir === DOCS && ent.name === "screenshots") continue;
+          await walk(p);
+        } else total += (await stat(p)).size;
       }
     }
     await walk(DOCS);
-    record(`docs/ payload under 2 MB after gallery additions (${total} B = ${(total / 1e6).toFixed(3)} MB)`,
-      total < 2_000_000, `${(total / 1048576).toFixed(3)} MiB`);
+    record(`docs/ payload under 2 MB (${total} B = ${(total / 1e6).toFixed(3)} MB; docs/screenshots excluded as generated media)`,
+      total < 2_000_000, `${(total / 1048576).toFixed(3)} MiB deployed scope`);
   } catch (e) {
     record("Real-listings gallery checks", false, e.message);
   }

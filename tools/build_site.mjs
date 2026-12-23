@@ -142,6 +142,9 @@ async function measureDocs() {
       const abs = path.join(dir, e.name);
       const relPath = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) {
+        // docs/screenshots/ = generated video-plan/UAT media (gitignored, reproducible via
+        // tools/capture_screenshots.mjs) — excluded from deployed-payload measurement per the P6 brief.
+        if (rel === "" && e.name === "screenshots") continue;
         await walk(abs, relPath);
       } else if (e.isFile()) {
         const s = await stat(abs);
@@ -165,6 +168,7 @@ async function measureDocs() {
     by_dir: Object.fromEntries(Object.entries(byDir).sort((a, b) => b[1] - a[1])),
     notes:
       "Static-site payload measured with fs.stat sizes (bytes). GitHub Pages budget target: < 2 MB. " +
+      "docs/screenshots/ excluded from this measurement (generated video-plan/UAT media, gitignored; regenerate with tools/capture_screenshots.mjs). " +
       (copyNote.startsWith("Copied") ? "Real model artifacts copied from models/ this run." : "docs/models/ still contains mock artifacts; real ones copy in at deploy once models/manifest.json + artifacts exist."),
   };
 
