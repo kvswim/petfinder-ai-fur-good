@@ -1,12 +1,12 @@
 {
-  "timestamp_utc": "2026-12-23T08:22:13Z",
-  "files_total": 57,
-  "bytes_total": 2054242,
+  "timestamp_utc": "2026-12-28T10:09:05Z",
+  "files_total": 60,
+  "bytes_total": 2080160,
   "by_dir": {
     "models": 1403245,
-    "img": 377880,
+    "img": 380571,
     "js": 215064,
-    "(root)": 48900,
+    "(root)": 72127,
     "css": 9153
   },
   "notes": "Static-site payload measured with fs.stat sizes (bytes). Ceiling: < 2.1 MB (raised from the original 2 MB target at P4-surfaces — see the disclosed gate comment in tools/check_site.mjs). docs/screenshots/ excluded from this measurement (generated video-plan/UAT media, gitignored; regenerate with tools/capture_screenshots.mjs). Real model artifacts copied from models/ this run."

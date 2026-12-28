@@ -15,6 +15,8 @@ out/*
 # Video media intermediates (final MP4 stays untracked too; operator uploads it)
 video/media/
 video/*.mp4
+# regenerable per-build narration sidecars; merged video/brightpaws_walkthrough.srt stays tracked
+/video/s*_narration.srt
 video/*.wav
 # Generated headless-capture media (video plan + UAT screenshots).
 # Reproducible on demand: node tools/capture_screenshots.mjs — never committed,
