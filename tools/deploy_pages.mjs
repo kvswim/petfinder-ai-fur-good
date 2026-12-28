@@ -220,7 +220,7 @@ async function deploy() {
   // One-shot push (URL never stored), then credential-free origin + leak check.
   const push = run("git", ["push", `https://x-access-token:${TOKEN}@github.com/${OWNER}/${REPO}.git`, "main:main"]);
   if (push.code !== 0) {
-    console.error(`FAIL git push:\n${push.err || push.out}`);
+    console.error(`FAIL git push:\n${mask(push.err || push.out)}`); // defense-in-depth: run() masks at capture, but git echoes the credential URL on failure — keep the handler self-contained per the token-safety contract
     console.error("(remote may now hold an empty repo; local repo untouched. Re-run --deploy after fixing.)");
     process.exit(1);
   }
