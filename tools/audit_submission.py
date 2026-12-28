@@ -21,7 +21,9 @@ REPO = Path(__file__).resolve().parents[1]
 WRITEUP = REPO / "docs" / "writeup_draft.md"
 FINAL_WRITEUP = REPO / "docs" / "writeup_final.md"
 # Tokens the final writeup legitimately still carries until operator paste at submission.
-EXPECTED_REMAINING = {"{DEMO_URL}", "{VIDEO_URL}"}
+# {DEMO_URL} was filled into the draft template with the live URL (2026-12-28); only the
+# video URL remains pending until the operator uploads and pastes.
+EXPECTED_REMAINING = {"{VIDEO_URL}"}
 LEDGER = REPO / "experiments" / "ledger.md"
 NOTEBOOK_REF = "kvswim/petfinder-fur-good-entry"
 WORD_BUDGET = 1500

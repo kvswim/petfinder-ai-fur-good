@@ -11,7 +11,8 @@ Token classes:
                         fallback artifacts/writeup_values.json) when available;
                         otherwise left VISIBLE and reported as PENDING. Never invented.
   {ASSUMPTION:key}      always left visible (operator-supplied inputs).
-  {DEMO_URL}/{VIDEO_URL} always left visible until deploy.
+  {VIDEO_URL} left visible until the operator paste; {DEMO_URL} now lives in the
+  template as the live GitHub Pages URL (regeneration stays idempotent).
 
 Drift guard: numeric claims in the draft matching artifact-derived quantities
 (AUC/Brier/log-loss families, gate numbers, row counts, parity results, payload
@@ -369,7 +370,7 @@ def main() -> int:
                     assumption_status.append((status, ln, key, (None, note)))
             else:
                 visible.append((ln, "{" + cls + ":" + key + "}"))
-        for tok in ("DEMO_URL", "VIDEO_URL"):
+        for tok in ("VIDEO_URL",):
             if "{" + tok + "}" in line:
                 visible.append((ln, "{" + tok + "}"))
     for ln, key, val in ready:
