@@ -59,6 +59,7 @@ The donor layer is synthetic: a seeded generator with documented assumptions, ca
 - Notebook: kaggle.com/code/kvswim/petfinder-fur-good-entry kvswim/petfinder-fur-good-entry
 - Live demo: {DEMO_URL}; video: {VIDEO_URL}
 - Evidence pack: models/manifest.json, out/m1_metrics.json, out/m2_metrics.json, out/m3_metrics.json, out/m4_metrics.json, out/parity_results.json, experiments/ledger.md
+- Data use: the demo displays a curated 12-photo starter subset and attributed starter listing rows under official-FAQ permission (thread 772118); no PetFinder data is offered for download, the site has no photo/profile export; model artifacts ship per host rulings 772183/772167 with provenance in models/manifest.json.
 
 
 > assumption values captured 2026-12-23 from vendor pages; see docs/assumptions.json for sources
