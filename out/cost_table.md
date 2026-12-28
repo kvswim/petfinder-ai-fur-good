@@ -14,7 +14,7 @@ per discussion thread 768559.
 | `docs/css` | 9,153 B (0.009 MB) | 2,820 B (0.003 MB) | 1 |
 | **TOTAL first visit (measured)** | **1,627,462 B (1.627 MB)** | **362,104 B (0.362 MB)** | 31 |
 
-> Informational: `docs/img/photos` adds 374,719 B raw (0.375 MB) but is OUTSIDE this table's first-visit definition (photo gallery assets load lazily in the product design).
+> Informational: `docs/img/photos` adds 377,410 B raw (0.377 MB) but is OUTSIDE this table's first-visit definition (photo gallery assets load lazily in the product design).
 
 ## Cost table — Option A vs Option B
 
@@ -22,7 +22,7 @@ per discussion thread 768559.
 |---|---|---|
 | Hosting / month | 5 | **$0** (GitHub Pages) — serves the measured first-visit payload above (1.627 MB raw / 0.362 MB gzip) |
 | Per-analysis inference | 0.001125 | **$0 server-side**; scoring runs on the visitor's device — median 0.0623, p90 0.088 (browser ms; perf harness fills these) |
-| Bandwidth / month | bundled in the API price above | static hosting free tier; CDN overflow beyond it priced at {ASSUMPTION:cdn_per_gb} per GB |
+| Bandwidth / month | bundled in the API price above | static hosting free tier; CDN overflow beyond it priced at $0 at demo scale. The priced comparator (Cloudflare Workers Paid) bills overage per million requests ($0.30/M) and CPU-ms ($0.02/M), not per GB; no public per-GB CDN rate was capturable on 2026-12-23. per GB |
 | Maintenance / month | 4-8 | 0-2 |
 
 > assumption values captured 2026-12-23 from vendor pages; see docs/assumptions.json for sources
@@ -30,7 +30,7 @@ per discussion thread 768559.
 ## Break-even (symbolic — no invented inputs)
 
 Let **F** = Option B's fixed monthly cost (maintenance labor at 0-2 valued by the
-operator, plus CDN overflow at {ASSUMPTION:cdn_per_gb}/GB beyond free tiers), and **s** = the per-analysis saving versus
+operator, plus CDN overflow at $0 at demo scale. The priced comparator (Cloudflare Workers Paid) bills overage per million requests ($0.30/M) and CPU-ms ($0.02/M), not per GB; no public per-GB CDN rate was capturable on 2026-12-23./GB beyond free tiers), and **s** = the per-analysis saving versus
 Option A. Because client-side inference makes B's marginal cost ≈ $0, s equals Option A's
 per-analysis price 0.001125 (less any hosting delta). Break-even volume:
 

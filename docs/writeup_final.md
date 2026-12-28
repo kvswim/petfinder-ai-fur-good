@@ -46,7 +46,7 @@ Host-requested comparison (discussion thread 768559): Option A, a third-party AP
 | Bandwidth | bundled above | first visit 1.627; models 0.28 MB gzipped |
 | Maintenance/month | 4-8 | 0-2 |
 
-Break-even: let F be our fixed monthly cost and s the per-analysis saving versus the API, so s equals c_api because our marginal cost is about $0. Then N* = F / s analyses per month before Option A costs more than ours. With $0 hosting, F is maintenance labor plus CDN overflow at {ASSUMPTION:cdn_per_gb} per GB beyond free tiers. Caveats we state plainly: free tiers and their terms change; client-side inference moves compute to the visitor's device and battery; API list prices were captured on 2026-12-23; and any cost figure involving M3 or M4 prices compute only, not proven lift.
+Break-even: let F be our fixed monthly cost and s the per-analysis saving versus the API, so s equals c_api because our marginal cost is about $0. Then N* = F / s analyses per month before Option A costs more than ours. With $0 hosting, F is maintenance labor plus CDN overflow at $0 at demo scale. The priced comparator (Cloudflare Workers Paid) bills overage per million requests ($0.30/M) and CPU-ms ($0.02/M), not per GB; no public per-GB CDN rate was capturable on 2026-12-23. per GB beyond free tiers. Caveats we state plainly: free tiers and their terms change; client-side inference moves compute to the visitor's device and battery; API list prices were captured on 2026-12-23; and any cost figure involving M3 or M4 prices compute only, not proven lift.
 
 ## Limitations
 
@@ -54,7 +54,7 @@ The donor layer is synthetic: a seeded generator with documented assumptions, ca
 
 ## Attachments
 
-- Cover image: {ASSUMPTION:cover_image_path}
+- Cover image: video/cover.png
 - Screenshots mapped to video scenes: Photo Lab S01-S03 (scenes 1-2); triage card S04-S06 (scenes 3-4); Patron Match and resurface S07-S10 (scenes 5-7); urgency board S11 (scene 8); cost table S12 and bot burst S13 (scene 9); honesty close S14 (scene 10); title card S15 (scene 11).
 - Notebook: kaggle.com/code/kvswim/petfinder-fur-good-entry kvswim/petfinder-fur-good-entry
 - Live demo: {DEMO_URL}; video: {VIDEO_URL}

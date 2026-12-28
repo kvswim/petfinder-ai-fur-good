@@ -32,6 +32,7 @@
     },
     "cdn_per_gb": {
       "value": null,
+      "resolved_prose": "$0 at demo scale. The priced comparator (Cloudflare Workers Paid) bills overage per million requests ($0.30/M) and CPU-ms ($0.02/M), not per GB; no public per-GB CDN rate was capturable on 2026-12-23.",
       "unit": "USD/GB",
       "source_url": "https://www.cloudflare.com/plans/developer-platform/",
       "captured_utc": "2026-12-23",
@@ -52,11 +53,11 @@
       "notes": "Per-photo token figures not published on captured pages; vision variant costs more per call - stated qualitatively in writeup. The only image-token figure found on the fetched Gemini page belonged to an image-generation model section and was not repurposed."
     },
     "cover_image_path": {
-      "value": null,
+      "value": "video/cover.png",
       "unit": "repo-relative path",
       "source_url": null,
       "captured_utc": "2026-12-23",
-      "notes": "Not a web-sourced value; pending P6 asset decision. Fill with the final cover image path (e.g. docs/img/...) when the asset exists."
+      "notes": "asset exists at repo path since 2026-12-23; operator uploads to Kaggle Media Gallery per checklist step"
     },
     "notebook_slug_confirm": {
       "value": "kvswim/petfinder-fur-good-entry",

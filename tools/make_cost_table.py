@@ -70,7 +70,15 @@ def load_assumptions(path):
             if isinstance(v, dict):
                 note = str(v.get("source") or v.get("notes") or v.get("note")
                            or v.get("source_url") or "")
-                out[k] = (v.get("value"), note)
+                val = v.get("value")
+                prose = v.get("resolved_prose")
+                if (val is None or val == "") and isinstance(prose, str) and prose.strip():
+                    # Design-null token resolved with captured-evidence prose: render the
+                    # prose in place of the literal token; the file's value stays null.
+                    # Notes still print to stdout; stamp logic unchanged (filled >= 1).
+                    val = prose
+                    note = (note + "; " if note else "") + "rendered via resolved_prose"
+                out[k] = (val, note)
             else:
                 out[k] = (v, "")
     return out, str(p)
