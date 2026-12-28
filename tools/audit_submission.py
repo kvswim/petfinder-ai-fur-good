@@ -19,6 +19,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 WRITEUP = REPO / "docs" / "writeup_draft.md"
+FINAL_WRITEUP = REPO / "docs" / "writeup_final.md"
+# Tokens the final writeup legitimately still carries until operator paste at submission.
+EXPECTED_REMAINING = {"{DEMO_URL}", "{VIDEO_URL}"}
 LEDGER = REPO / "experiments" / "ledger.md"
 NOTEBOOK_REF = "kvswim/petfinder-fur-good-entry"
 WORD_BUDGET = 1500
@@ -68,7 +71,7 @@ def strip_markdown_noise(text: str) -> str:
     return "\n".join(out)
 
 
-def check_writeup(text: str | None) -> None:
+def check_writeup(text: str | None, prefer_final: bool = False) -> None:
     if text is None:
         add("a", "writeup word count + placeholders", "FAIL", [f"missing file: {WRITEUP}"])
         return
@@ -80,9 +83,20 @@ def check_writeup(text: str | None) -> None:
     tokens = re.findall(r"\{[A-Z][A-Z0-9_]*(?::[^{}]*)?\}", text)
     if tokens:
         uniq = sorted(set(tokens))
-        add("a", "remaining placeholders", "WARN",
-            [f"{len(tokens)} placeholder occurrence(s), {len(uniq)} unique (expected until P6 fills them):"]
-            + [f"  {t}" for t in uniq])
+        if prefer_final:
+            # Final-file mode: only the two operator-paste URL tokens are legitimate remainders;
+            # anything else is FAIL-grade and named explicitly.
+            unexpected = [t for t in uniq if t not in EXPECTED_REMAINING]
+            add("a", "remaining placeholders", "WARN",
+                [f"{len(tokens)} placeholder occurrence(s), {len(uniq)} unique "
+                 f"(scanned writeup_final.md; expected until operator paste: "
+                 f"{', '.join(sorted(EXPECTED_REMAINING))}):"]
+                + [f"  {t}" for t in uniq]
+                + [f"  !! FAIL-grade unexpected token: {t}" for t in unexpected])
+        else:
+            add("a", "remaining placeholders", "WARN",
+                [f"{len(tokens)} placeholder occurrence(s), {len(uniq)} unique (expected until P6 fills them):"]
+                + [f"  {t}" for t in uniq])
     else:
         add("a", "remaining placeholders", "PASS", ["no placeholders remain"])
 
@@ -318,8 +332,10 @@ def main() -> int:
     ap.add_argument("--skip-notebook", action="store_true", help="offline mode: skip the kaggle CLI call")
     args = ap.parse_args()
 
-    text = WRITEUP.read_text(encoding="utf-8", errors="replace") if WRITEUP.exists() else None
-    check_writeup(text)
+    # Prefer the assembled final writeup when it exists; draft is fallback only.
+    source = FINAL_WRITEUP if FINAL_WRITEUP.exists() else WRITEUP
+    text = source.read_text(encoding="utf-8", errors="replace") if source.exists() else None
+    check_writeup(text, prefer_final=source is FINAL_WRITEUP)
     sec = check_sections(text)
     sec_status = check_secrets()
     link_overall, demo_status = check_links(text)

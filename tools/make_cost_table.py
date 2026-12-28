@@ -223,6 +223,16 @@ API list prices were captured on {{ASSUMPTION:price_capture_date}}; free tiers a
             filled.append((key, val))
             return str(val) if not isinstance(val, float) else f"{val:g}"
         md = ASSUMPTION_TOKEN_RE.sub(_asub, md)
+        # resolved_prose grammar pass (gated: fires only when cdn_per_gb rendered via prose).
+        # Fold the billing-basis explanation into the row's own note sentence and drop the
+        # unit suffixes that would dangle after the price-slot phrase.
+        got_cdn = assumptions.get("cdn_per_gb") if assumptions else None
+        if got_cdn and got_cdn[1].endswith("rendered via resolved_prose"):
+            prose = str(got_cdn[0])
+            md = md.replace(prose + " per GB |",
+                            prose + " (the priced comparator bills overage per million requests"
+                                   " and CPU-ms, not per GB) |")
+            md = md.replace(prose + "/GB beyond free tiers", prose + " beyond free tiers")
         if filled:
             md = md.replace("## Break-even", "> " + ASSUMPTION_STAMP + "\n\n## Break-even", 1)
     return md, pending, filled, pending_assumptions, total_raw, total_gz, p50_cell, p90_cell, values_path

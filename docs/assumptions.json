@@ -32,7 +32,7 @@
     },
     "cdn_per_gb": {
       "value": null,
-      "resolved_prose": "$0 at demo scale. The priced comparator (Cloudflare Workers Paid) bills overage per million requests ($0.30/M) and CPU-ms ($0.02/M), not per GB; no public per-GB CDN rate was capturable on 2026-12-23.",
+      "resolved_prose": "$0 at demo scale",
       "unit": "USD/GB",
       "source_url": "https://www.cloudflare.com/plans/developer-platform/",
       "captured_utc": "2026-12-23",

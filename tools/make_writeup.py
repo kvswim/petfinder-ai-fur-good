@@ -446,6 +446,19 @@ def main() -> int:
                 return str(val) if not isinstance(val, float) else f"{val:g}"
             return m.group(0)
         final = TOKEN_RE.sub(_sub, final)
+        # resolved_prose grammar pass (gated: fires only when cdn_per_gb rendered via prose).
+        # The draft sentence carries a unit suffix after the price slot ("... at <token> per GB
+        # beyond free tiers"); the phrase fills the slot, so drop the dangling unit and move the
+        # billing-basis explanation into the existing caveats sentence (draft on disk untouched).
+        got_cdn = assumptions.get("cdn_per_gb") if assumptions else None
+        if got_cdn and got_cdn[1].endswith("rendered via resolved_prose"):
+            prose = str(got_cdn[0])
+            final = final.replace(prose + " per GB", prose).replace(prose + "/GB", prose)
+            final = final.replace(
+                "compute only, not proven lift.",
+                "compute only, not proven lift; CDN egress carries no per-GB charge: the priced "
+                "comparator bills overage per million requests ($0.30/M) and CPU-ms ($0.02/M), "
+                "not per GB; no public per-GB CDN rate was capturable on 2026-12-23.", 1)
     if filled_assumptions:
         final += ("\n\n> " + ASSUMPTION_STAMP + "\n")
 

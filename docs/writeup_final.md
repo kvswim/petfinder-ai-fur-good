@@ -46,7 +46,7 @@ Host-requested comparison (discussion thread 768559): Option A, a third-party AP
 | Bandwidth | bundled above | first visit 1.627; models 0.28 MB gzipped |
 | Maintenance/month | 4-8 | 0-2 |
 
-Break-even: let F be our fixed monthly cost and s the per-analysis saving versus the API, so s equals c_api because our marginal cost is about $0. Then N* = F / s analyses per month before Option A costs more than ours. With $0 hosting, F is maintenance labor plus CDN overflow at $0 at demo scale. The priced comparator (Cloudflare Workers Paid) bills overage per million requests ($0.30/M) and CPU-ms ($0.02/M), not per GB; no public per-GB CDN rate was capturable on 2026-12-23. per GB beyond free tiers. Caveats we state plainly: free tiers and their terms change; client-side inference moves compute to the visitor's device and battery; API list prices were captured on 2026-12-23; and any cost figure involving M3 or M4 prices compute only, not proven lift.
+Break-even: let F be our fixed monthly cost and s the per-analysis saving versus the API, so s equals c_api because our marginal cost is about $0. Then N* = F / s analyses per month before Option A costs more than ours. With $0 hosting, F is maintenance labor plus CDN overflow at $0 at demo scale beyond free tiers. Caveats we state plainly: free tiers and their terms change; client-side inference moves compute to the visitor's device and battery; API list prices were captured on 2026-12-23; and any cost figure involving M3 or M4 prices compute only, not proven lift; CDN egress carries no per-GB charge: the priced comparator bills overage per million requests ($0.30/M) and CPU-ms ($0.02/M), not per GB; no public per-GB CDN rate was capturable on 2026-12-23.
 
 ## Limitations
 

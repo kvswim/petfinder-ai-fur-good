@@ -22,7 +22,7 @@ per discussion thread 768559.
 |---|---|---|
 | Hosting / month | 5 | **$0** (GitHub Pages) — serves the measured first-visit payload above (1.627 MB raw / 0.362 MB gzip) |
 | Per-analysis inference | 0.001125 | **$0 server-side**; scoring runs on the visitor's device — median 0.0623, p90 0.088 (browser ms; perf harness fills these) |
-| Bandwidth / month | bundled in the API price above | static hosting free tier; CDN overflow beyond it priced at $0 at demo scale. The priced comparator (Cloudflare Workers Paid) bills overage per million requests ($0.30/M) and CPU-ms ($0.02/M), not per GB; no public per-GB CDN rate was capturable on 2026-12-23. per GB |
+| Bandwidth / month | bundled in the API price above | static hosting free tier; CDN overflow beyond it priced at $0 at demo scale (the priced comparator bills overage per million requests and CPU-ms, not per GB) |
 | Maintenance / month | 4-8 | 0-2 |
 
 > assumption values captured 2026-12-23 from vendor pages; see docs/assumptions.json for sources
@@ -30,7 +30,7 @@ per discussion thread 768559.
 ## Break-even (symbolic — no invented inputs)
 
 Let **F** = Option B's fixed monthly cost (maintenance labor at 0-2 valued by the
-operator, plus CDN overflow at $0 at demo scale. The priced comparator (Cloudflare Workers Paid) bills overage per million requests ($0.30/M) and CPU-ms ($0.02/M), not per GB; no public per-GB CDN rate was capturable on 2026-12-23./GB beyond free tiers), and **s** = the per-analysis saving versus
+operator, plus CDN overflow at $0 at demo scale beyond free tiers), and **s** = the per-analysis saving versus
 Option A. Because client-side inference makes B's marginal cost ≈ $0, s equals Option A's
 per-analysis price 0.001125 (less any hosting delta). Break-even volume:
 
