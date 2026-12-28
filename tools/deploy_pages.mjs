@@ -178,6 +178,13 @@ async function deploy() {
     process.exit(1);
   }
   console.log(`[ok] authenticated as ${me.json.login}`);
+  // Identity guard BEFORE any mutation: a PAT issued under a different account must not pass
+  // validation and then create a junk repo there. Fires even when the scopes header is absent
+  // (fine-grained tokens), so it precedes both the scope check and the repo probe/creation below.
+  if (me.json.login !== OWNER) {
+    console.error(`FAIL identity: authenticated as "${me.json.login}" but this tool only deploys to "${OWNER}". Nothing was created or pushed; use a PAT issued under ${OWNER}.`);
+    process.exit(1);
+  }
   const scopes = me.headers.get("x-oauth-scopes");
   if (scopes) {
     const need = ["repo", "public_repo"]; // classic PAT; fine-grained tokens may expose no header
