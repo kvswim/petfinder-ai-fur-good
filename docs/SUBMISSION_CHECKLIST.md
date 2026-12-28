@@ -45,6 +45,26 @@ pages (all fetched and verified 2026-12-23). Deadlines are 11:59 PM UTC per the 
 Note for the deploy executor (no action needed unless something fails): `docs/.nojekyll` is committed
 (P4-deploy), so GitHub serves `/docs` assets without Jekyll processing; the agent's dry-run gate verifies it.
 
+**RECOMMENDED (not blocking): ask the host whether repo co-location counts as "offered for download".**
+Post this exact text in the competition discussions (the agent never posts; you post, or approve an edit first):
+
+> Follow-up to the pinned FAQ (thread 772118) and your Dec-24 ruling (thread 772183): our demo site is a
+> fully static GitHub Pages deployment whose source — including the 12 curated starter photos displayed
+> with a per-card PetFinder.my credit line, plus real starter-listing rows shown as attributed in-browser
+> demo listings — is committed to the competition-mandated public repository (kvswim/petfinder-ai-fur-good)
+> under docs/. We never offer the raw CSVs or any data archive for download, and the site has no
+> download/export/share-as-file feature for any PetFinder photo or profile (the only share action copies a
+> campaign URL as text). Does keeping these credited display files in the public source repo count as
+> "made available for public downloads" under the FAQ, or is repo co-location acceptable given they are
+> displayed with credit per 772118? If you prefer stricter separation we will gladly swap the gallery
+> assets to public-domain/synthetic photos in the public version — happy to do that on request. Thanks!
+
+Decision-tree note: a RESTRICTIVE answer inside the February window -> execute the pre-scoped swap fallback
+(scout Option-2 scoping, recorded in the agent://concept-scout transcript): replace gallery assets with
+public-domain/synthetic images, decouple the real_listings display from starter rows, recapture affected
+video frames — days of work, not weeks. A permissive answer (or none by mid-February) -> the current build
+stands; the per-card credit lines already satisfy 772118's baseline permission.
+
 ## 2. FEB 18: Kaggle actions (every click here is yours)
 
 5. Make the notebook public. Open https://www.kaggle.com/code/kvswim/petfinder-fur-good-entry and first
