@@ -42,8 +42,8 @@ Host-requested comparison (discussion thread 768559): Option A, a third-party AP
 | Component | A: third-party API | B: BrightPaws |
 |---|---|---|
 | Hosting/month | 5 | $0 (GitHub Pages) |
-| Per-analysis inference | 0.001125 | $0; runs on visitor device, median 0.0623 |
-| Bandwidth | bundled above | first visit 1.627; models 0.28 MB gzipped |
+| Per-analysis inference | 0.001125 | $0; runs on visitor device, median 0.0623 ms |
+| Bandwidth | bundled above | first visit 1.627 MB; models 0.28 MB gzipped |
 | Maintenance/month | 4-8 | 0-2 |
 
 Break-even: let F be our fixed monthly cost and s the per-analysis saving versus the API, so s equals c_api because our marginal cost is about $0. Then N* = F / s analyses per month before Option A costs more than ours. With $0 hosting, F is maintenance labor plus CDN overflow at $0 at demo scale beyond free tiers. Caveats we state plainly: free tiers and their terms change; client-side inference moves compute to the visitor's device and battery; API list prices were captured on 2026-12-23; and any cost figure involving M3 or M4 prices compute only, not proven lift; CDN egress carries no per-GB charge: the priced comparator bills overage per million requests ($0.30/M) and CPU-ms ($0.02/M), not per GB; no public per-GB CDN rate was capturable on 2026-12-23.
@@ -55,7 +55,7 @@ The donor layer is synthetic: a seeded generator with documented assumptions, ca
 ## Attachments
 
 - Cover image: video/cover.png
-- Screenshots mapped to video scenes: Photo Lab S01-S03 (scenes 1-2); triage card S04-S06 (scenes 3-4); Patron Match and resurface S07-S10 (scenes 5-7); urgency board S11 (scene 8); cost table S12 and bot burst S13 (scene 9); honesty close S14 (scene 10); title card S15 (scene 11).
+- Screenshots mapped to video scenes (current single S1-S11 system, per video/script.md): S1 Photo Lab s01_photolab_initial_kuro.png + mid-scrub variant s01b_photolab_midscrub_kuro.png; S2 provenance hover s02_photolab_provenance_hover_kuro.png; S3 triage decline s03_triage_decline_pixel.png; S4 triage routing s04_triage_route_kuro_photohelp.png; S5 Patron Match s05_patronmatch_luna_result.png; S6 pledge + streak s06_checkout_simulated_luna.png + s06b_streak_week1_donorhome.png; S7 resurface s07_resurface_panel_week2.png; S8 urgency board s08_urgency_board.png; S9 cost cards gen://cost_card_1.png + gen://cost_card_2.png (rendered by tools/make_video.py at build) plus captured s09b_botburst_flags.png; S10 honesty close s10_honesty_close.png; S11 end card gen://end_card.png (build-time generated).
 - Notebook: kaggle.com/code/kvswim/petfinder-fur-good-entry kvswim/petfinder-fur-good-entry
 - Live demo: {DEMO_URL}; video: {VIDEO_URL}
 - Evidence pack: models/manifest.json, out/m1_metrics.json, out/m2_metrics.json, out/m3_metrics.json, out/m4_metrics.json, out/parity_results.json, experiments/ledger.md
